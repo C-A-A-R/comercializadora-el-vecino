@@ -18,6 +18,8 @@ function normalizeProduct(p) {
 
   return {
     id: p.id,
+    sku: p.sku || p.barcode || p.model || (p.id ? `REF-${p.id}` : ''),
+    barcode: p.barcode || p.sku || '',
     name: p.product_name || p.name || 'Sin nombre',
     product_name: p.product_name || p.name || 'Sin nombre',
     brand: p.brand || 'El Vecino',
@@ -114,6 +116,8 @@ export const ProductService = {
 
     const payload = {
       product_name: data.name || data.product_name,
+      sku: data.sku || data.barcode || '',
+      barcode: data.barcode || data.sku || '',
       brand: data.brand || '',
       capacity: data.capacity || data.model || '',
       voltage: data.voltage || '110V',

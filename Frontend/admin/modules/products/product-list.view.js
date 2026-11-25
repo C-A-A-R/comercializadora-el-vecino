@@ -163,14 +163,14 @@ export const ProductListView = {
         </div>
 
         <!-- MODAL PARA VER DETALLES DEL PRODUCTO -->
-        <div id="modal-product-detail" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
-          <div class="bg-white rounded-2xl shadow-2xl border border-slate-border w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
-            <div class="p-5 border-b border-slate-border flex items-center justify-between bg-slate-50 sticky top-0 bg-white z-10">
+        <dialog id="modal-product-detail" class="rounded-2xl border border-slate-border shadow-2xl p-0 max-w-2xl w-full backdrop:bg-slate-900/65">
+          <div class="bg-white rounded-2xl w-full overflow-hidden">
+            <div class="p-5 border-b border-slate-border flex items-center justify-between bg-white sticky top-0 z-10">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-electric-blue text-xl">visibility</span>
                 <h3 class="font-display font-bold text-base text-deep-obsidian">Ficha Técnica del Producto</h3>
               </div>
-              <button type="button" id="btn-close-product-detail" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg">
+              <button type="button" id="btn-close-product-detail" class="text-gray-400 hover:text-gray-700 p-1 rounded-lg cursor-pointer">
                 <span class="material-symbols-outlined text-xl">close</span>
               </button>
             </div>
@@ -178,7 +178,7 @@ export const ProductListView = {
               <!-- Se inyecta dinámicamente -->
             </div>
           </div>
-        </div>
+        </dialog>
       </div>
     `;
   },
@@ -310,7 +310,7 @@ export const ProductListView = {
           <button type="button" id="btn-close-modal-detail" class="px-4 py-2 text-xs font-bold border border-slate-border text-gray-600 rounded-lg hover:bg-slate-100 transition">
             Cerrar
           </button>
-          <a href="#/products/edit/${prod.id}" class="px-5 py-2 text-xs font-bold bg-electric-blue text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-1.5 shadow-sm">
+          <a href="#/products/edit/${prod.id}" onclick="document.getElementById('modal-product-detail')?.close()" class="px-5 py-2 text-xs font-bold bg-electric-blue text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-1.5 shadow-sm">
             <span class="material-symbols-outlined text-sm">edit</span>
             <span>Editar este Producto</span>
           </a>
@@ -318,9 +318,9 @@ export const ProductListView = {
       </div>
     `;
 
-    modal.classList.remove('hidden');
-    document.getElementById('btn-close-product-detail')?.addEventListener('click', () => modal.classList.add('hidden'));
-    document.getElementById('btn-close-modal-detail')?.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.showModal();
+    document.getElementById('btn-close-product-detail')?.addEventListener('click', () => modal.close());
+    document.getElementById('btn-close-modal-detail')?.addEventListener('click', () => modal.close());
   },
 
   bindEvents() {
@@ -341,7 +341,14 @@ export const ProductListView = {
     // Cerrar modal al dar click fuera
     const detailModal = document.getElementById('modal-product-detail');
     detailModal?.addEventListener('click', (e) => {
-      if (e.target === detailModal) detailModal.classList.add('hidden');
+      const rect = detailModal.getBoundingClientRect();
+      const isInDialog = (
+        rect.top <= e.clientY &&
+        e.clientY <= rect.top + rect.height &&
+        rect.left <= e.clientX &&
+        e.clientX <= rect.left + rect.width
+      );
+      if (!isInDialog) detailModal.close();
     });
 
     // Acciones de tabla

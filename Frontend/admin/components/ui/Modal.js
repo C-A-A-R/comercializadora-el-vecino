@@ -38,7 +38,7 @@ export class Modal {
     }
 
     const modalHtml = `
-      <div id="${this.id}" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-200">
+      <div id="${this.id}" class="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-200">
         <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden transform scale-95 transition-transform duration-200">
           <div class="px-6 py-4 border-b border-slate-border flex justify-between items-center">
             <h3 class="font-display font-bold text-lg text-deep-obsidian">${this.title}</h3>

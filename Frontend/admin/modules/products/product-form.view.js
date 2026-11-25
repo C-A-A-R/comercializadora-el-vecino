@@ -33,6 +33,8 @@ export const ProductFormView = {
     const isEdit = Boolean(productId);
     let product = {
       name: '',
+      sku: '',
+      barcode: '',
       description: '',
       price_usd: '',
       stock: 10,
@@ -62,6 +64,8 @@ export const ProductFormView = {
           product = {
             ...product,
             ...data,
+            sku: data.sku || data.barcode || '',
+            barcode: data.barcode || data.sku || '',
             category_id: data.category?.id || (data.categories && data.categories[0]) || '',
             subcategory: data.subcategory || '',
             features: data.features || data.specs || []
@@ -154,6 +158,12 @@ export const ProductFormView = {
                 <option value="110V/220V" ${product.voltage === '110V/220V' || product.voltage === 'Dual' ? 'selected' : ''}>Dual (110V/220V)</option>
               </select>
             </div>
+
+            <!-- Código SKU / Barra -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">Código SKU / Barra</label>
+              <input type="text" id="prod-sku" value="${product.sku || product.barcode || ''}" class="w-full px-3 py-2 border border-slate-border rounded-lg text-sm font-mono focus:ring-2 focus:ring-electric-blue outline-none" placeholder="Ej. REF-SAM-01 o EAN-13">
+            </div>
             
             <!-- Precio -->
             <div>
@@ -218,7 +228,7 @@ export const ProductFormView = {
         </form>
 
         <!-- MODAL RÁPIDO PARA CREAR CATEGORÍA Y SUBCATEGORÍAS DIRECTAMENTE DESDE EL FORMULARIO -->
-        <div id="modal-quick-category" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden">
+        <div id="modal-quick-category" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-[99999] flex items-center justify-center p-4 hidden">
           <div class="bg-white rounded-2xl shadow-2xl border border-slate-border w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div class="p-4 border-b border-slate-border flex items-center justify-between bg-slate-50">
               <div class="flex items-center gap-2">
@@ -429,6 +439,8 @@ export const ProductFormView = {
       const payload = {
         name: document.getElementById('prod-name').value.trim(),
         product_name: document.getElementById('prod-name').value.trim(),
+        sku: document.getElementById('prod-sku')?.value.trim() || undefined,
+        barcode: document.getElementById('prod-sku')?.value.trim() || undefined,
         brand: document.getElementById('prod-brand').value.trim(),
         capacity: document.getElementById('prod-capacity').value.trim(),
         voltage: document.getElementById('prod-voltage').value,

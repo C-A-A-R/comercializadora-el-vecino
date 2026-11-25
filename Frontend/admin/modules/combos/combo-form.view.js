@@ -22,6 +22,7 @@ export const ComboFormView = {
     const isEdit = Boolean(comboId);
     let combo = {
       name: '',
+      sku: '',
       description: '',
       price_combo_usd: '',
       start_date: new Date().toISOString().slice(0, 16),
@@ -37,6 +38,8 @@ export const ComboFormView = {
           combo = {
             ...combo,
             ...data,
+            sku: data.sku || combo.sku || '',
+            price_combo_usd: data.fixed_price_usd || data.price_combo_usd || (data.price ? (data.price / 4200).toFixed(2) : ''),
             start_date: data.start_date ? new Date(data.start_date).toISOString().slice(0, 16) : combo.start_date,
             end_date: data.end_date ? new Date(data.end_date).toISOString().slice(0, 16) : combo.end_date
           };
@@ -53,7 +56,7 @@ export const ComboFormView = {
     this.currentCombo = combo;
 
     return `
-      <div class="max-w-4xl mx-auto space-y-6">
+      <div class="max-w-4xl mx-auto space-y-6 px-3 sm:px-0">
         <div class="flex items-center justify-between">
           <div>
             <div class="flex items-center gap-2 mb-1">
@@ -73,12 +76,12 @@ export const ComboFormView = {
           </a>
         </div>
 
-        <form id="combo-form" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-border space-y-6">
+        <form id="combo-form" class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-border space-y-6 overflow-hidden">
           <input type="hidden" id="combo-id" value="${comboId || ''}">
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <!-- Nombre del Combo -->
-            <div class="space-y-1.5 md:col-span-2">
+            <div class="space-y-1.5 md:col-span-1">
               <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Nombre del Combo *</label>
               <input 
                 type="text" 
@@ -87,6 +90,18 @@ export const ComboFormView = {
                 class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm focus:ring-2 focus:ring-electric-blue outline-none" 
                 placeholder="Ej: Combo Cocina Completa (Nevera + Microondas)" 
                 value="${combo.name || ''}"
+              />
+            </div>
+
+            <!-- Código SKU / Barra del Combo -->
+            <div class="space-y-1.5 md:col-span-1">
+              <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Código SKU / Barra</label>
+              <input 
+                type="text" 
+                id="combo-sku" 
+                class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm font-mono focus:ring-2 focus:ring-electric-blue outline-none" 
+                placeholder="Ej: CMB-COC-01" 
+                value="${combo.sku || ''}"
               />
             </div>
 
@@ -163,18 +178,18 @@ export const ComboFormView = {
               <p class="text-xs text-gray-400">Seleccione los productos individuales que conforman este combo comercial.</p>
             </div>
 
-            <div class="flex gap-2">
-              <select id="combo-product-select" class="flex-1 border border-slate-border rounded-xl p-2.5 text-xs bg-white focus:ring-2 focus:ring-electric-blue outline-none cursor-pointer">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="combo-product-select" class="w-full sm:flex-1 border border-slate-border rounded-xl p-2.5 text-xs bg-white focus:ring-2 focus:ring-electric-blue outline-none cursor-pointer">
                 <option value="">-- Seleccionar producto para agregar --</option>
               </select>
-              <button type="button" id="add-product-btn" class="px-4 py-2.5 bg-deep-obsidian text-white rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1 cursor-pointer shadow-xs">
+              <button type="button" id="add-product-btn" class="w-full sm:w-auto justify-center px-4 py-2.5 bg-deep-obsidian text-white rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1 cursor-pointer shadow-xs">
                 <span class="material-symbols-outlined text-base">add</span>
                 <span>Agregar</span>
               </button>
             </div>
 
-            <div class="border border-slate-border rounded-xl overflow-hidden shadow-xs">
-              <table class="w-full text-left text-xs">
+            <div class="border border-slate-border rounded-xl overflow-x-auto shadow-xs">
+              <table class="w-full min-w-[340px] text-left text-xs">
                 <thead class="bg-slate-surface text-gray-600 font-bold uppercase tracking-wider border-b border-slate-border">
                   <tr>
                     <th class="p-3">Producto</th>
@@ -415,7 +430,9 @@ export const ComboFormView = {
 
     const payload = {
       name,
+      sku: document.getElementById('combo-sku')?.value.trim() || undefined,
       description: document.getElementById('combo-description').value.trim(),
+      fixed_price_usd: fixedPrice,
       price_combo_usd: fixedPrice,
       price: fixedPrice * 4200,
       start_date: document.getElementById('combo-start').value,
