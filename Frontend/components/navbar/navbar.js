@@ -106,6 +106,11 @@ const Navbar = {
    * @returns {string} Ruta activa resuelta
    */
   determineActivePath(suggestedPath) {
+    // 1. Si se provee una ruta explícita válida (distinta a 'auto'), respetarla de forma prioritaria
+    if (suggestedPath && suggestedPath !== 'auto') {
+      return suggestedPath;
+    }
+
     let path = '';
     let href = '';
     try {
@@ -116,7 +121,7 @@ const Navbar = {
       href = (window.location.href || '').toLowerCase();
     }
 
-    // 1. Auto-detección prioritaria mediante análisis de la URL/archivo actual
+    // 2. Auto-detección mediante análisis de la URL/archivo actual
     if (path.includes('categoria') || href.includes('categoria')) {
       return 'categorias';
     }
@@ -136,11 +141,6 @@ const Navbar = {
       return 'contacto';
     }
 
-    // 2. Si la sugerencia explícita es distinta a 'inicio' y 'auto', respetarla
-    if (suggestedPath && suggestedPath !== 'inicio' && suggestedPath !== 'auto') {
-      return suggestedPath;
-    }
-
     return 'inicio';
   },
 
@@ -157,6 +157,7 @@ const Navbar = {
     // Calcular rutas relativas según el nivel de anidación de la pantalla actual
     const rootPrefix = this.getRootPrefix();
     const catalogUrl = `${rootPrefix}client/modules/product/product.html`;
+    const destacadosUrl = `${rootPrefix}client/modules/destacados/destacados.html`;
     const logoUrl = this.getLogoPath();
 
     // Actualizar automáticamente el icono de pestaña (favicon) en la pantalla
@@ -210,6 +211,7 @@ const Navbar = {
               <li><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
               <li><a href="${catalogUrl}" class="nav-link ${activePath === 'catalogo' ? 'active' : ''}">Catálogo</a></li>
               <li><a href="${rootPrefix}categorias.html" class="nav-link ${activePath === 'categorias' ? 'active' : ''}">Categorías</a></li>
+              <li><a href="${destacadosUrl}" class="nav-link ${activePath === 'destacados' ? 'active' : ''}">Destacados</a></li>
               <li><a href="${rootPrefix}tiktok.html" class="nav-link ${activePath === 'tiktok' ? 'active' : ''}">Vídeo Catálogo</a></li>
               
               <!-- Contacto con menú desplegable de Redes Sociales -->

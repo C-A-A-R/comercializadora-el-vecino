@@ -17,7 +17,10 @@ export const PromotionsHubView = {
   promoFilter: '',
   selectedDaysToRenew: 30,
 
-  async render() {
+  async render(initialTab = null) {
+    if (initialTab) {
+      this.activeMainTab = initialTab === 'promotions' ? 'promotions' : 'combos';
+    }
     try {
       const [combosData, promosData] = await Promise.all([
         ComboService.list(),
@@ -703,34 +706,44 @@ export const PromotionsHubView = {
     if (tableBody) tableBody.innerHTML = this.renderPromosRows(this.promotions);
   },
 
-  bindEvents() {
+  bindEvents(initialTab = null) {
+    if (initialTab) {
+      this.activeMainTab = initialTab === 'promotions' ? 'promotions' : 'combos';
+    }
+
     // 1. Selector de Pestaña Principal (Combos vs Promociones)
     const btnTabCombos = document.getElementById('tab-btn-combos');
     const btnTabPromos = document.getElementById('tab-btn-promos');
     const sectionCombos = document.getElementById('hub-combos-section');
     const sectionPromos = document.getElementById('hub-promos-section');
 
-    btnTabCombos?.addEventListener('click', () => {
-      this.activeMainTab = 'combos';
-      btnTabCombos.classList.add('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
-      btnTabCombos.classList.remove('border-transparent', 'text-gray-500');
-      btnTabPromos.classList.remove('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
-      btnTabPromos.classList.add('border-transparent', 'text-gray-500');
+    const updateTabUI = (tab) => {
+      this.activeMainTab = tab;
+      if (tab === 'promotions') {
+        btnTabPromos?.classList.add('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
+        btnTabPromos?.classList.remove('border-transparent', 'text-gray-500');
+        btnTabCombos?.classList.remove('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
+        btnTabCombos?.classList.add('border-transparent', 'text-gray-500');
 
-      sectionCombos?.classList.remove('hidden');
-      sectionPromos?.classList.add('hidden');
-    });
+        sectionPromos?.classList.remove('hidden');
+        sectionCombos?.classList.add('hidden');
+      } else {
+        btnTabCombos?.classList.add('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
+        btnTabCombos?.classList.remove('border-transparent', 'text-gray-500');
+        btnTabPromos?.classList.remove('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
+        btnTabPromos?.classList.add('border-transparent', 'text-gray-500');
 
-    btnTabPromos?.addEventListener('click', () => {
-      this.activeMainTab = 'promotions';
-      btnTabPromos.classList.add('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
-      btnTabPromos.classList.remove('border-transparent', 'text-gray-500');
-      btnTabCombos.classList.remove('border-electric-blue', 'text-electric-blue', 'bg-blue-50/50', 'rounded-t-xl');
-      btnTabCombos.classList.add('border-transparent', 'text-gray-500');
+        sectionCombos?.classList.remove('hidden');
+        sectionPromos?.classList.add('hidden');
+      }
+    };
 
-      sectionPromos?.classList.remove('hidden');
-      sectionCombos?.classList.add('hidden');
-    });
+    if (initialTab) {
+      updateTabUI(this.activeMainTab);
+    }
+
+    btnTabCombos?.addEventListener('click', () => updateTabUI('combos'));
+    btnTabPromos?.addEventListener('click', () => updateTabUI('promotions'));
 
     // 2. Buscador y Subpestañas de Combos
     const comboSearch = document.getElementById('hub-combo-search');

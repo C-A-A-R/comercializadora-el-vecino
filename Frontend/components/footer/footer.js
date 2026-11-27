@@ -40,6 +40,11 @@ const Footer = {
    * @returns {string} Ruta activa resuelta
    */
   determineActivePath(suggestedPath) {
+    // 1. Si se provee una ruta explícita válida (distinta a 'auto'), respetarla de forma prioritaria
+    if (suggestedPath && suggestedPath !== 'auto') {
+      return suggestedPath;
+    }
+
     let path = '';
     let href = '';
     try {
@@ -50,7 +55,7 @@ const Footer = {
       href = (window.location.href || '').toLowerCase();
     }
 
-    // 1. Auto-detección prioritaria mediante análisis de la URL/archivo actual
+    // 2. Auto-detección mediante análisis de la URL/archivo actual
     if (path.includes('categoria') || href.includes('categoria')) {
       return 'categorias';
     }
@@ -70,12 +75,7 @@ const Footer = {
       return 'contacto';
     }
 
-    // 2. Si la sugerencia explícita es distinta a 'inicio' y 'auto', respetarla
-    if (suggestedPath && suggestedPath !== 'inicio' && suggestedPath !== 'auto') {
-      return suggestedPath;
-    }
-
-    // 3. Si coincide con inicio o es la portada principal
+    // 3. Fallback a portada principal
     return 'inicio';
   },
 

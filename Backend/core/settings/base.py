@@ -10,11 +10,18 @@ env = Env()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Cargar .env automáticamente desde la raíz del Backend si existe
+_env_file = BASE_DIR.parent / '.env'
+if _env_file.exists():
+    env.read_env(env_file=str(_env_file))
+elif (Path.cwd() / '.env').exists():
+    env.read_env(env_file=str(Path.cwd() / '.env'))
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env('SECRET_KEY')
+SECRET_KEY = env('SECRET_KEY', default='django-insecure-el-vecino-dev-key-fallback-2026')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = env.bool('DEBUG')
+DEBUG = env.bool('DEBUG', default=True)
 
 # Application definition
 

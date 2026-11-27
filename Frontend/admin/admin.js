@@ -136,10 +136,10 @@ const routes = {
   },
   '/promotions': {
     guard: () => AuthGuard.checkAccess('admin'),
-    renderAsync: async () => buildShell(await PromotionsHubView.render()),
+    renderAsync: async () => buildShell(await PromotionsHubView.render('promotions')),
     afterRender: () => {
       bindHeaderEvents();
-      PromotionsHubView.bindEvents();
+      PromotionsHubView.bindEvents('promotions');
     }
   },
   '/promotions/new': {
@@ -160,10 +160,10 @@ const routes = {
   },
   '/combos': {
     guard: () => AuthGuard.checkAccess('admin'),
-    renderAsync: async () => buildShell(await PromotionsHubView.render()),
+    renderAsync: async () => buildShell(await PromotionsHubView.render('combos')),
     afterRender: () => {
       bindHeaderEvents();
-      PromotionsHubView.bindEvents();
+      PromotionsHubView.bindEvents('combos');
     }
   },
   '/combos/new': {
