@@ -1,6 +1,7 @@
 /**
  * product.js - Catalog controller connecting view with product.api.js
  * Comercializadora EL VECINO - Electric Neo-Tech
+ * Conectado exclusivamente al Backend Django (sin datos estáticos ni mocks).
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -45,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (urlParams.get('q') && searchInput) searchInput.value = urlParams.get('q');
 
   /**
-   * Load Categories & Products from ProductApi
+   * Load Categories & Products from Backend via ProductApi
    */
   async function loadData() {
     try {
@@ -58,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
       }
 
-      // Fetch from API or local fallback
+      // Fetch directly from Django Backend REST API
       const [products, categories] = await Promise.all([
         window.ProductApi.getProducts(),
         window.ProductApi.getCategories()
@@ -71,12 +72,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderAllFilters();
       applyFilters();
     } catch (error) {
-      console.error('[product.js] Error cargando catálogo:', error);
+      console.error('[product.js] Error cargando catálogo desde el backend:', error);
       if (productsContainer) {
         productsContainer.innerHTML = `
           <div class="col-span-full py-12 text-center text-error">
-            <span class="material-symbols-outlined text-4xl">error</span>
-            <p class="mt-2">No se pudo cargar el inventario. Intenta nuevamente.</p>
+            <span class="material-symbols-outlined text-4xl text-red-500">cloud_off</span>
+            <h3 class="mt-2 font-bold text-lg text-deep-obsidian">No se pudo conectar con el catálogo</h3>
+            <p class="text-sm text-gray-500 mt-1">Verifica que el servidor backend Django esté activo en el puerto 8000.</p>
           </div>
         `;
       }
@@ -84,37 +86,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   /**
-   * Extracts distinct subcategories and brands from products and static data
+   * Extracts distinct subcategories and brands from backend products
    */
   function extractMetadata() {
-    // 1. Subcategorías
+    // 1. Subcategorías extraídas de los productos
     const subcatMap = new Map();
-    // Pre-populate from SUBCATEGORIES_DATA if available
-    if (window.SUBCATEGORIES_DATA && Array.isArray(window.SUBCATEGORIES_DATA)) {
-      window.SUBCATEGORIES_DATA.forEach(s => {
-        subcatMap.set(s.name, {
-          id: s.id || s.name,
-          name: s.name,
-          categoryId: s.categoryId || ''
-        });
-      });
-    }
-    // Also scan products
     allProducts.forEach(p => {
-      if (p.subcategory && !subcatMap.has(p.subcategory)) {
-        subcatMap.set(p.subcategory, {
-          id: p.subcategory,
-          name: p.subcategory,
+      const sub = p.subcategory || p.sub_category;
+      if (sub && typeof sub === 'string' && !subcatMap.has(sub)) {
+        subcatMap.set(sub, {
+          id: sub,
+          name: sub,
           categoryId: p.category || ''
         });
       }
     });
     allSubcategories = Array.from(subcatMap.values());
 
-    // 2. Marcas
+    // 2. Marcas extraídas de los productos
     const brandSet = new Set();
     allProducts.forEach(p => {
-      if (p.brand && typeof p.brand === 'string') {
+      if (p.brand && typeof p.brand === 'string' && p.brand.trim()) {
         brandSet.add(p.brand.trim());
       }
     });
@@ -131,21 +123,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   /**
-   * Helper para verificar correspondencia de categoría entre backend y frontend
+   * Helper para verificar correspondencia de categoría
    */
   function matchCategory(p, targetCat) {
     if (!targetCat || targetCat === 'all' || targetCat === 'todas') return true;
-    const target = String(typeof targetCat === 'object' ? (targetCat.id || targetCat.slug || targetCat.name) : targetCat).toLowerCase().trim();
-    const pCat = String(p.category || '').toLowerCase().trim();
+    const target = String(typeof targetCat === 'object' ? (targetCat.id || targetCat.category_name || targetCat.name) : targetCat).toLowerCase().trim();
+    const pCatId = String(p.category || '').toLowerCase().trim();
     const pCatName = String(p.categoryName || '').toLowerCase().trim();
-    const pCatSlug = String(p.categorySlug || '').toLowerCase().trim();
-    if (pCat === target || pCatName === target || pCatSlug === target) return true;
+    if (pCatId === target || pCatName === target) return true;
     if (Array.isArray(p.categories) && p.categories.some(c => String(c).toLowerCase().trim() === target)) return true;
     if (Array.isArray(p.categories_detail)) {
       return p.categories_detail.some(cd =>
         String(cd.id).toLowerCase().trim() === target ||
-        String(cd.category_name || '').toLowerCase().trim() === target ||
-        String(cd.slug || '').toLowerCase().trim() === target
+        String(cd.category_name || '').toLowerCase().trim() === target
       );
     }
     return false;
@@ -188,7 +178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       sidebarCategoryList.querySelectorAll('.filter-option-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           currentCategory = btn.dataset.cat;
-          currentSubcategory = 'all'; // reset subcat on cat change
+          currentSubcategory = 'all';
           renderCategoryFilters();
           renderSubcategoryFilters();
           renderBrandFilters();
@@ -215,16 +205,12 @@ document.addEventListener('DOMContentLoaded', async () => {
    * Subcategory filters
    */
   function renderSubcategoryFilters() {
-    // Filter subcategories applicable to current category
     const relevantSubcats = allSubcategories.filter(s => {
       if (currentCategory === 'all') return true;
       if (s.categoryId && (s.categoryId === currentCategory || String(s.categoryId) === String(currentCategory))) {
         return true;
       }
-      return allProducts.some(p =>
-        (String(p.category) === String(currentCategory) || p.category === currentCategory) &&
-        p.subcategory === s.name
-      );
+      return allProducts.some(p => matchCategory(p, currentCategory) && p.subcategory === s.name);
     });
 
     // 1. Desktop Sidebar List
@@ -240,20 +226,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       `;
 
       relevantSubcats.forEach(s => {
-        const count = allProducts.filter(p => {
-          const matchCat = currentCategory === 'all' ||
-            String(p.category) === String(currentCategory) ||
-            p.category === currentCategory;
-          const matchSub = p.subcategory === s.name || p.subcategory === s.id;
-          return matchCat && matchSub;
-        }).length;
-
+        const count = allProducts.filter(p => matchCategory(p, currentCategory) && p.subcategory === s.name).length;
         const isMatch = currentSubcategory === s.name || currentSubcategory === s.id;
 
         html += `
           <button type="button" class="filter-option-btn ${isMatch ? 'active' : ''}" data-subcat="${s.name}">
             <div class="filter-option-btn-content">
-              <span class="material-symbols-outlined text-[16px]">sell</span>
+              <span class="material-symbols-outlined text-[16px]">subdirectory_arrow_right</span>
               <span>${s.name}</span>
             </div>
             <span class="filter-option-count">${count}</span>
@@ -276,13 +255,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (mobileSubcategorySelect) {
       let options = `<option value="all">Todas las Subcategorías</option>`;
       relevantSubcats.forEach(s => {
-        const count = allProducts.filter(p => {
-          const matchCat = currentCategory === 'all' ||
-            String(p.category) === String(currentCategory) ||
-            p.category === currentCategory;
-          const matchSub = p.subcategory === s.name || p.subcategory === s.id;
-          return matchCat && matchSub;
-        }).length;
+        const count = allProducts.filter(p => matchCategory(p, currentCategory) && p.subcategory === s.name).length;
         const isSelected = currentSubcategory === s.name || currentSubcategory === s.id;
         options += `<option value="${s.name}" ${isSelected ? 'selected' : ''}>${s.name} (${count})</option>`;
       });
@@ -308,13 +281,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       `;
 
       allBrands.forEach(b => {
-        const count = allProducts.filter(p => {
-          const matchCat = currentCategory === 'all' ||
-            String(p.category) === String(currentCategory) ||
-            p.category === currentCategory;
-          return matchCat && p.brand === b;
-        }).length;
-
+        const count = allProducts.filter(p => matchCategory(p, currentCategory) && p.brand === b).length;
         const isMatch = currentBrand === b;
 
         html += `
@@ -343,12 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (mobileBrandSelect) {
       let options = `<option value="all">Todas las Marcas</option>`;
       allBrands.forEach(b => {
-        const count = allProducts.filter(p => {
-          const matchCat = currentCategory === 'all' ||
-            String(p.category) === String(currentCategory) ||
-            p.category === currentCategory;
-          return matchCat && p.brand === b;
-        }).length;
+        const count = allProducts.filter(p => matchCategory(p, currentCategory) && p.brand === b).length;
         const isSelected = currentBrand === b;
         options += `<option value="${b}" ${isSelected ? 'selected' : ''}>${b} (${count})</option>`;
       });
@@ -370,12 +332,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 2. Subcategoría
     if (currentSubcategory && currentSubcategory !== 'all') {
-      filtered = filtered.filter(p =>
-        p.subcategory === currentSubcategory ||
-        (Array.isArray(p.sub_categories) && p.sub_categories.some(sc =>
-          (typeof sc === 'object' ? sc.sub_category_name : sc) === currentSubcategory
-        ))
-      );
+      filtered = filtered.filter(p => p.subcategory === currentSubcategory);
     }
 
     // 3. Marca
@@ -383,16 +340,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       filtered = filtered.filter(p => p.brand === currentBrand);
     }
 
-    // 4. Búsqueda por texto (nombre, sku, descripción, marca, modelo)
+    // 4. Búsqueda por texto (nombre, sku, descripción, marca)
     const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
     if (query) {
       filtered = filtered.filter(p =>
         (p.name && p.name.toLowerCase().includes(query)) ||
         (p.sku && p.sku.toLowerCase().includes(query)) ||
         (p.brand && p.brand.toLowerCase().includes(query)) ||
-        (p.subcategory && p.subcategory.toLowerCase().includes(query)) ||
-        (p.description && p.description.toLowerCase().includes(query)) ||
-        (p.summary && p.summary.toLowerCase().includes(query))
+        (p.description && p.description.toLowerCase().includes(query))
       );
     }
 
@@ -409,11 +364,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 7. Ordenamiento
     const sortVal = sortSelect ? sortSelect.value : 'default';
     if (sortVal === 'price-asc') {
-      filtered.sort((a, b) => (a.price || 0) - (b.price || 0));
+      filtered.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
     } else if (sortVal === 'price-desc') {
-      filtered.sort((a, b) => (b.price || 0) - (a.price || 0));
+      filtered.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
     } else if (sortVal === 'popular') {
-      filtered.sort((a, b) => (b.clicks || b.total_views || 0) - (a.clicks || a.total_views || 0));
+      filtered.sort((a, b) => (Number(b.total_views || b.clicks) || 0) - (Number(a.total_views || a.clicks) || 0));
     }
 
     renderProducts(filtered);
@@ -434,7 +389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </div>
           <h3 class="font-headline-sm text-deep-obsidian font-bold text-lg">No se encontraron productos</h3>
           <p class="text-sm text-gray-500 max-w-md">
-            Prueba ajustando los filtros de categoría, subcategoría o marca, o limpiando los términos de búsqueda.
+            Prueba ajustando los filtros de categoría o marca, o limpiando los términos de búsqueda.
           </p>
           <button class="btn-card-quote mt-2 px-6" id="btnEmptyReset" type="button">
             <span>Restablecer Filtros</span>

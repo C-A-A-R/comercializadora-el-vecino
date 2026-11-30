@@ -1,5 +1,6 @@
 /**
  * detail.js - Product technical detail controller
+ * Conectado exclusivamente al Backend Django REST Framework.
  */
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -7,8 +8,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (window.Footer) window.Footer.mount('#footer-mount');
 
   const urlParams = new URLSearchParams(window.location.search);
-  const productId = urlParams.get('id') || 'prod-01';
-  const commentStorageKey = `el_vecino_comments_${productId}`;
+  const productId = urlParams.get('id');
 
   let currentProduct = null;
   let quantity = 1;
@@ -16,8 +16,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function formatSpec(spec, index) {
     if (!spec) return { label: `Especificación ${index + 1}`, value: '' };
     if (typeof spec === 'object') {
-      const label = spec.label || spec.feature_name || spec.name || spec.title || `Característica ${index + 1}`;
-      const value = spec.value || spec.feature_value || spec.val || '';
+      const label = spec.feature_name || spec.label || spec.name || `Característica ${index + 1}`;
+      const value = spec.feature_value || spec.value || spec.val || '';
       return { label, value };
     }
     if (typeof spec === 'string') {
@@ -36,152 +36,144 @@ document.addEventListener('DOMContentLoaded', async () => {
     return { label: `Especificación ${index + 1}`, value: String(spec) };
   }
 
-  function getDefaultComments() {
-    return [
-      {
-        name: 'María G.',
-        rating: 5,
-        text: 'Muy buena compra, la calidad es excelente y llegó en tiempo récord.',
-        date: 'Hace 2 días'
-      },
-      {
-        name: 'Andrés M.',
-        rating: 4,
-        text: 'Funciona muy bien y tiene un diseño moderno. Lo recomiendo.',
-        date: 'Hace 1 semana'
-      },
-      {
-        name: 'Sofía C.',
-        rating: 5,
-        text: 'La atención fue rápida y el producto se ve igual que en la foto.',
-        date: 'Hace 2 semanas'
-      }
-    ];
-  }
-
-  function getProductComments() {
-    try {
-      const saved = localStorage.getItem(commentStorageKey);
-      if (!saved) return getDefaultComments();
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) && parsed.length ? parsed : getDefaultComments();
-    } catch (error) {
-      console.warn('[detail.js] No se pudieron cargar comentarios:', error);
-      return getDefaultComments();
-    }
-  }
-
-  function saveProductComments(comments) {
-    localStorage.setItem(commentStorageKey, JSON.stringify(comments.slice(0, 12)));
-  }
-
+  /**
+   * Renderiza las reseñas reales del backend para este producto
+   */
   async function renderComments() {
     const listEl = document.getElementById('commentsList');
     if (!listEl) return;
 
-    let backendComments = [];
-    if (currentProduct?.id) {
-      try {
-        const backendReviews = await window.ProductApi.getReviews(currentProduct.id);
-        if (Array.isArray(backendReviews) && backendReviews.length > 0) {
-          backendComments = backendReviews.map(r => ({
-            name: 'Cliente Verificado',
-            rating: 5,
-            text: r.comment,
-            date: r.created_at ? new Date(r.created_at).toLocaleDateString() : 'Reciente'
-          }));
-        }
-      } catch (e) {
-        console.warn('[detail.js] Fallback a comentarios locales:', e);
-      }
-    }
-
-    const localComments = getProductComments();
-    const combined = [...backendComments];
-    localComments.forEach(lc => {
-      if (!combined.some(c => c.text === lc.text)) {
-        combined.push(lc);
-      }
-    });
-
-    const comments = combined.length > 0 ? combined : getDefaultComments();
-
-    if (!comments.length) {
-      listEl.innerHTML = '<p class="comment-empty">Sé el primero en dejar un comentario sobre este producto.</p>';
+    if (!currentProduct?.id) {
+      listEl.innerHTML = '<p class="text-sm text-gray-500 py-4">No hay información de producto disponible.</p>';
       return;
     }
 
-    listEl.innerHTML = comments.map(comment => {
-      return `
-        <article class="comment-card">
-          <div class="comment-header">
-            <div>
-              <h3>${(comment.name || 'Cliente').trim()}</h3>
-              <span>${comment.date || 'Hace poco'}</span>
-            </div>
+    try {
+      const backendReviews = await window.ProductApi.getReviews(currentProduct.id);
+      if (!Array.isArray(backendReviews) || backendReviews.length === 0) {
+        listEl.innerHTML = `
+          <div class="py-8 text-center text-gray-500 flex flex-col items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-3xl text-gray-400">rate_review</span>
+            <p class="text-sm">Aún no hay reseñas para este equipo.</p>
+            <p class="text-xs text-gray-400">¡Sé el primero en compartir tu experiencia en bodega!</p>
           </div>
-          <p>${(comment.text || '').trim()}</p>
-        </article>
-      `;
-    }).join('');
+        `;
+        return;
+      }
+
+      listEl.innerHTML = backendReviews.map(r => {
+        const dateStr = r.created_at ? new Date(r.created_at).toLocaleDateString('es-CO', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric'
+        }) : 'Reciente';
+
+        return `
+          <article class="comment-card">
+            <div class="comment-header">
+              <div>
+                <h3 class="font-bold text-sm text-deep-obsidian">Cliente Verificado</h3>
+                <span class="text-xs text-gray-400">${dateStr}</span>
+              </div>
+              <div class="flex items-center text-amber-400 text-xs gap-0.5">
+                <span class="material-symbols-outlined text-[16px] fill-current">star</span>
+                <span class="material-symbols-outlined text-[16px] fill-current">star</span>
+                <span class="material-symbols-outlined text-[16px] fill-current">star</span>
+                <span class="material-symbols-outlined text-[16px] fill-current">star</span>
+                <span class="material-symbols-outlined text-[16px] fill-current">star</span>
+              </div>
+            </div>
+            <p class="text-sm text-gray-700 mt-2">${r.comment || ''}</p>
+          </article>
+        `;
+      }).join('');
+    } catch (e) {
+      console.warn('[detail.js] Error al consultar reseñas del backend:', e);
+      listEl.innerHTML = '<p class="text-xs text-gray-500 py-2">No se pudieron cargar los comentarios en este momento.</p>';
+    }
   }
 
+  // Manejador del formulario de comentarios conectado al backend
   const commentForm = document.getElementById('productCommentForm');
   if (commentForm) {
     commentForm.addEventListener('submit', async (event) => {
       event.preventDefault();
 
-      const nameInput = document.getElementById('commentName');
       const textInput = document.getElementById('commentText');
-
-      const name = (nameInput?.value || '').trim() || 'Cliente';
       const text = (textInput?.value || '').trim();
 
       if (!text) return;
-
-      // Enviar reseña a backend si hay producto activo
-      if (currentProduct?.id) {
-        try {
-          await window.ProductApi.createReview(currentProduct.id, text);
-          if (window.Toast) {
-            window.Toast.success('Tu comentario ha sido registrado con éxito.');
-          }
-        } catch (e) {
-          console.warn('[detail.js] Error al enviar reseña a API, guardando en local:', e);
-        }
+      if (!currentProduct?.id) {
+        if (window.Toast) window.Toast.error('No hay producto seleccionado.');
+        return;
       }
 
-      const comments = getProductComments();
-      comments.unshift({
-        name,
-        text,
-        date: 'Hoy'
-      });
+      const submitBtn = commentForm.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span><span>Enviando...</span>';
+      }
 
-      saveProductComments(comments);
-      await renderComments();
-
-      commentForm.reset();
-      const ratingInput = document.getElementById('commentRating');
-      if (ratingInput) ratingInput.value = '5';
+      try {
+        await window.ProductApi.createReview(currentProduct.id, text);
+        if (window.Toast) {
+          window.Toast.success('Tu comentario ha sido registrado con éxito.');
+        }
+        commentForm.reset();
+        await renderComments();
+      } catch (e) {
+        console.error('[detail.js] Error enviando reseña al backend:', e);
+        if (window.Toast) {
+          window.Toast.error('No se pudo guardar el comentario en el servidor.');
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<span class="material-symbols-outlined text-[20px]">send</span><span>Publicar comentario</span>';
+        }
+      }
     });
   }
 
+  /**
+   * Inicialización: carga del producto desde el backend
+   */
   async function init() {
     try {
-      currentProduct = await window.ProductApi.getProductById(productId);
+      if (productId) {
+        currentProduct = await window.ProductApi.getProductById(productId);
+      }
+
+      // Si no se especificó ID o no se encontró, obtener el primer producto disponible del backend
       if (!currentProduct) {
         const all = await window.ProductApi.getProducts();
-        currentProduct = all[0];
+        if (all.length > 0) {
+          currentProduct = all[0];
+        }
       }
-      if (currentProduct?.id) {
-        window.ProductApi.registerView(currentProduct.id);
+
+      if (!currentProduct) {
+        document.body.innerHTML = `
+          <div class="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+            <span class="material-symbols-outlined text-6xl text-gray-400 mb-4">inventory_2</span>
+            <h2 class="text-2xl font-bold text-deep-obsidian mb-2">Producto no disponible</h2>
+            <p class="text-gray-600 mb-6 max-w-md">El producto solicitado no fue encontrado en el catálogo del backend.</p>
+            <a href="./product.html" class="btn-card-quote px-6 py-2.5">
+              <span>Volver al Catálogo General</span>
+            </a>
+          </div>
+        `;
+        return;
       }
+
+      // Registrar vista en el backend para métricas de ranking
+      window.ProductApi.registerView(currentProduct.id);
+
       renderProductDetail(currentProduct);
       await renderComments();
       loadRelatedProducts(currentProduct);
     } catch (error) {
-      console.error('[detail.js] Error al cargar producto:', error);
+      console.error('[detail.js] Error al cargar producto del backend:', error);
     }
   }
 
@@ -195,14 +187,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Image
     const mainImg = document.getElementById('detailMainImg');
+    const placeholderEl = document.getElementById('detailNoImgPlaceholder');
     if (mainImg) {
-      mainImg.src = p.image || 'https://placehold.co/500';
-      mainImg.alt = p.name;
+      if (p.image) {
+        mainImg.src = p.image;
+        mainImg.alt = p.name;
+        mainImg.style.display = 'block';
+        if (placeholderEl) placeholderEl.style.display = 'none';
+        mainImg.onerror = () => {
+          mainImg.style.display = 'none';
+          if (placeholderEl) placeholderEl.style.display = 'flex';
+        };
+      } else {
+        mainImg.style.display = 'none';
+        if (placeholderEl) placeholderEl.style.display = 'flex';
+      }
     }
 
-    // Badge & Category (SKU removed)
+    // Badge & Category
     const badgeEl = document.getElementById('detailBadge');
-    if (badgeEl) badgeEl.textContent = p.badge || 'LÍNEA PREMIUM';
+    if (badgeEl) badgeEl.textContent = p.badge || (p.is_feature_product ? 'LÍNEA DESTACADA' : 'EQUIPO DE BODEGA');
 
     const catEl = document.getElementById('detailCategory');
     if (catEl) catEl.textContent = p.categoryName || p.category || 'Garantía Directa';
@@ -276,20 +280,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       mainFeatures.push({ label: 'Peso', value: wStr, icon: 'scale' });
     }
 
-    // Supplement with key items from p.specs if needed
-    if (Array.isArray(p.specs)) {
+    // Complementar con características del backend
+    if (Array.isArray(p.features) && p.features.length) {
+      p.features.forEach((f, i) => {
+        if (mainFeatures.length >= 4) return;
+        const item = formatSpec(f, i);
+        const exists = mainFeatures.some(m => m.label.toLowerCase() === item.label.toLowerCase());
+        if (!exists && item.value) {
+          mainFeatures.push({ label: item.label, value: item.value, icon: 'verified' });
+        }
+      });
+    } else if (Array.isArray(p.specs)) {
       p.specs.forEach((s, i) => {
         if (mainFeatures.length >= 4) return;
         const item = formatSpec(s, i);
         const exists = mainFeatures.some(m => m.label.toLowerCase() === item.label.toLowerCase());
         if (!exists && item.value) {
-          let icon = 'verified';
-          const lowLabel = item.label.toLowerCase();
-          if (lowLabel.includes('capacidad')) icon = 'inventory_2';
-          else if (lowLabel.includes('motor') || lowLabel.includes('compresor')) icon = 'engineering';
-          else if (lowLabel.includes('tecnología') || lowLabel.includes('inverter')) icon = 'auto_awesome';
-          else if (lowLabel.includes('acabado') || lowLabel.includes('color')) icon = 'palette';
-          mainFeatures.push({ label: item.label, value: item.value, icon });
+          mainFeatures.push({ label: item.label, value: item.value, icon: 'verified' });
         }
       });
     }
@@ -311,7 +318,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else {
         featuresGrid.innerHTML = `
           <div class="col-span-2 text-xs text-gray-500 py-1">
-            Consulte características principales con nuestro asesor de bodega.
+            Consulte características técnicas con nuestro asesor de bodega.
           </div>
         `;
       }
@@ -326,8 +333,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (p.voltage) tableRows.push({ label: 'Alimentación Eléctrica / Voltaje', value: p.voltage });
       if (hasDims) tableRows.push({ label: 'Dimensiones Físicas (Alto x Ancho x Profundo)', value: `${p.height_cm || 0} cm x ${p.width_cm || 0} cm x ${p.depth_cm || 0} cm` });
       if (p.weight && Number(p.weight) > 0) tableRows.push({ label: 'Peso del Equipo', value: `${p.weight} kg ${p.weight_type ? `(${p.weight_type})` : ''}` });
+      if (p.security) tableRows.push({ label: 'Certificación / Seguridad', value: p.security });
 
-      if (Array.isArray(p.specs)) {
+      if (Array.isArray(p.features) && p.features.length) {
+        p.features.forEach((feat, i) => {
+          const item = formatSpec(feat, i);
+          if (!tableRows.some(r => r.label.toLowerCase() === item.label.toLowerCase())) {
+            tableRows.push(item);
+          }
+        });
+      } else if (Array.isArray(p.specs)) {
         p.specs.forEach((spec, i) => {
           const item = formatSpec(spec, i);
           if (!tableRows.some(r => r.label.toLowerCase() === item.label.toLowerCase())) {
@@ -399,11 +414,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const galleryRect = galleryMain.getBoundingClientRect();
         const canvasRect = zoomImage.getBoundingClientRect();
 
-        // Cursor relative to the actual rendered image
         const mouseX = e.clientX - imgRect.left;
         const mouseY = e.clientY - imgRect.top;
 
-        // If outside the actual image, hide lens & portal
         if (mouseX < 0 || mouseX > imgRect.width || mouseY < 0 || mouseY > imgRect.height) {
           lens.classList.remove('active');
           zoomPortal.classList.remove('active');
@@ -418,26 +431,20 @@ document.addEventListener('DOMContentLoaded', async () => {
           zoomImage.style.backgroundImage = `url("${currentSrc}")`;
         }
 
-        // Exact zoom magnification factor (2.5x)
         const zoomFactor = 2.5;
-
-        // Compute lens width & height strictly matching the zoom viewport aspect ratio
         const lensW = Math.max(50, Math.min(imgRect.width * 0.7, canvasRect.width / zoomFactor));
         const lensH = Math.max(50, Math.min(imgRect.height * 0.7, canvasRect.height / zoomFactor));
         lens.style.width = `${Math.round(lensW)}px`;
         lens.style.height = `${Math.round(lensH)}px`;
 
-        // Calculate clamped lens position on image
         let lensX = mouseX - lensW / 2;
         let lensY = mouseY - lensH / 2;
         lensX = Math.max(0, Math.min(imgRect.width - lensW, lensX));
         lensY = Math.max(0, Math.min(imgRect.height - lensH, lensY));
 
-        // Position lens inside galleryMain
         lens.style.left = `${Math.round((imgRect.left - galleryRect.left) + lensX)}px`;
         lens.style.top = `${Math.round((imgRect.top - galleryRect.top) + lensY)}px`;
 
-        // Exact 1:1 pixel scaling with ZERO slip
         const ratioX = canvasRect.width / lensW;
         const ratioY = canvasRect.height / lensH;
 
@@ -452,9 +459,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       galleryMain.addEventListener('mousemove', moveLens);
       galleryMain.addEventListener('mouseenter', (e) => {
-        if (window.innerWidth >= 1024) {
-          moveLens(e);
-        }
+        if (window.innerWidth >= 1024) moveLens(e);
       });
       galleryMain.addEventListener('mouseleave', () => {
         lens.classList.remove('active');
@@ -479,9 +484,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function updateScale(scale) {
       currentScale = Math.max(0.6, Math.min(4, scale));
-      if (fullscreenImg) {
-        fullscreenImg.style.transform = `scale(${currentScale})`;
-      }
+      if (fullscreenImg) fullscreenImg.style.transform = `scale(${currentScale})`;
     }
 
     function openFullscreen() {
@@ -504,15 +507,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnCloseFullscreen) btnCloseFullscreen.addEventListener('click', closeFullscreen);
     if (fullscreenBackdrop) fullscreenBackdrop.addEventListener('click', closeFullscreen);
 
-    if (btnZoomIn) {
-      btnZoomIn.addEventListener('click', () => updateScale(currentScale + 0.3));
-    }
-    if (btnZoomOut) {
-      btnZoomOut.addEventListener('click', () => updateScale(currentScale - 0.3));
-    }
-    if (btnReset) {
-      btnReset.addEventListener('click', () => updateScale(1));
-    }
+    if (btnZoomIn) btnZoomIn.addEventListener('click', () => updateScale(currentScale + 0.3));
+    if (btnZoomOut) btnZoomOut.addEventListener('click', () => updateScale(currentScale - 0.3));
+    if (btnReset) btnReset.addEventListener('click', () => updateScale(1));
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && modal && modal.style.display !== 'none') {
@@ -567,20 +564,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Load related products
+  // Load related products from Backend
   async function loadRelatedProducts(p) {
     const relatedContainer = document.getElementById('relatedProductsContainer');
     if (!relatedContainer) return;
 
     try {
       const all = await window.ProductApi.getProducts();
-      const related = all.filter(item => item.id !== p.id && item.category === p.category).slice(0, 3);
+      const related = all.filter(item => String(item.id) !== String(p.id) && String(item.category) === String(p.category)).slice(0, 3);
       if (related.length === 0) {
-        related.push(...all.filter(item => item.id !== p.id).slice(0, 3));
+        related.push(...all.filter(item => String(item.id) !== String(p.id)).slice(0, 3));
       }
       relatedContainer.innerHTML = related.map(prod => window.ProductCard.renderHTML(prod)).join('');
     } catch (e) {
-      console.warn('[detail.js] Error cargando relacionados:', e);
+      console.warn('[detail.js] Error cargando relacionados del backend:', e);
     }
   }
 

@@ -16,8 +16,10 @@
   
   <!-- Hojas de Estilos con Variables CSS y Componentes Modulares -->
   <link rel="stylesheet" href="./css/variables.css">
+  <link rel="stylesheet" href="./components/toast/toast.css">
   <link rel="stylesheet" href="./components/navbar/navbar.css">
   <link rel="stylesheet" href="./components/footer/footer.css">
+  <link rel="stylesheet" href="./components/cart-modal/cart-modal.css">
   <link rel="stylesheet" href="./css/styles.css">
 </head>
 <body>
@@ -43,92 +45,12 @@
   </section>
 
   <!-- ==========================================================================
-       GRID DE CATEGORÍAS
+       GRID DE CATEGORÍAS (DINÁMICO DESDE BACKEND DJANGO)
        ========================================================================== -->
   <section class="section-padding">
     <div class="container">
-      <div class="category-cards-grid">
-        
-        <!-- Tarjeta 1: Refrigeración -->
-        <article class="category-card">
-          <div class="category-card-img-wrap">
-            <img class="category-card-img" src="https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?auto=format&fit=crop&w=600&q=80" alt="Refrigeración & Línea Blanca" loading="lazy">
-          </div>
-          <div class="category-card-body">
-            <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
-              <h3 class="category-title">Refrigeración &amp; French Door</h3>
-              <span class="badge badge-neon-cyan">6 Modelos</span>
-            </div>
-            <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1;">
-              Neveras Side by Side, French Door InstaView, congeladores verticales y tecnología Inverter Linear con 10 años de garantía.
-            </p>
-            <a href="catalogo.html" class="btn btn-outline btn-full justify-between">
-              <span>Ver Fichas Técnicas</span>
-              <span class="material-symbols-outlined">arrow_forward</span>
-            </a>
-          </div>
-        </article>
-
-        <!-- Tarjeta 2: Lavado -->
-        <article class="category-card">
-          <div class="category-card-img-wrap">
-            <img class="category-card-img" src="https://images.unsplash.com/photo-1626806787461-102c1bfaaea1?auto=format&fit=crop&w=600&q=80" alt="Lavado & Secado" loading="lazy">
-          </div>
-          <div class="category-card-body">
-            <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
-              <h3 class="category-title">Lavado Inteligente &amp; Secado</h3>
-              <span class="badge badge-electric-blue">4 Modelos</span>
-            </div>
-            <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1;">
-              Torres de lavado, secadoras de condensación con bomba de calor y lavadoras de carga frontal con tecnología Inverter.
-            </p>
-            <a href="catalogo.html" class="btn btn-outline btn-full justify-between">
-              <span>Ver Fichas Técnicas</span>
-              <span class="material-symbols-outlined">arrow_forward</span>
-            </a>
-          </div>
-        </article>
-
-        <!-- Tarjeta 3: Climatización -->
-        <article class="category-card">
-          <div class="category-card-img-wrap">
-            <img class="category-card-img" src="https://images.unsplash.com/photo-1614633833026-062040b28489?auto=format&fit=crop&w=600&q=80" alt="Climatización" loading="lazy">
-          </div>
-          <div class="category-card-body">
-            <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
-              <h3 class="category-title">Climatización &amp; Split Inverter</h3>
-              <span class="badge badge-neon-magenta">3 Modelos</span>
-            </div>
-            <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1;">
-              Sistemas Split Inverter de 12.000 a 24.000 BTU, refrigerante ecológico R410A y ahorro energético de hasta 70%.
-            </p>
-            <a href="catalogo.html" class="btn btn-outline btn-full justify-between">
-              <span>Ver Fichas Técnicas</span>
-              <span class="material-symbols-outlined">arrow_forward</span>
-            </a>
-          </div>
-        </article>
-
-        <!-- Tarjeta 4: Smart TV & Audio -->
-        <article class="category-card">
-          <div class="category-card-img-wrap">
-            <img class="category-card-img" src="https://images.unsplash.com/photo-1593784991095-a205069470b6?auto=format&fit=crop&w=600&q=80" alt="Smart TV & Audio" loading="lazy">
-          </div>
-          <div class="category-card-body">
-            <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
-              <h3 class="category-title">Smart TV OLED / Neo QLED &amp; Audio</h3>
-              <span class="badge badge-neon-cyan">5 Modelos</span>
-            </div>
-            <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1;">
-              Pantallas de 55" a 85" 4K y 8K, barras de sonido Dolby Atmos de 700W y sistemas envolventes inalámbricos de última generación.
-            </p>
-            <a href="catalogo.html" class="btn btn-outline btn-full justify-between">
-              <span>Ver Fichas Técnicas</span>
-              <span class="material-symbols-outlined">arrow_forward</span>
-            </a>
-          </div>
-        </article>
-
+      <div class="category-cards-grid" id="categoryCardsGrid">
+        <!-- Inyectado dinámicamente desde categorias.js con ProductApi.getCategories() -->
       </div>
     </div>
   </section>
@@ -138,23 +60,25 @@
        ========================================================================== -->
   <div id="footer-mount"></div>
 
-  <!-- Modal y Dock Flotante -->
-  <div id="productModal" class="modal-backdrop">
-    <div class="modal-card">
-      <button class="modal-close-btn" onclick="closeProductModal()">
-        <span class="material-symbols-outlined">close</span>
-      </button>
-      <div id="modalContent"></div>
-    </div>
-  </div>
-
+  <!-- Dock Flotante WhatsApp -->
   <div id="floatingDock" class="floating-dock"></div>
 
-  <!-- Scripts -->
+  <!-- Scripts Base & API -->
   <script src="./js/config.js"></script>
-  <script src="./js/data.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/service/auth.service.js"></script>
+  <script src="./js/service/order.service.js"></script>
+  <script src="./js/service/product.service.js"></script>
+  <script src="./client/modules/product/product.api.js"></script>
+  <script src="./components/toast/toast.js"></script>
+
+  <!-- Componentes Modulares -->
   <script src="./components/navbar/navbar.js"></script>
   <script src="./components/footer/footer.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./components/cart-modal/cart-modal.js"></script>
+
+  <!-- Controlador de la Página -->
+  <script src="./categorias.js"></script>
 </body>
 </html>

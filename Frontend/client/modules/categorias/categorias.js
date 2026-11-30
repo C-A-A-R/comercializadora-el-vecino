@@ -52,7 +52,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="material-symbols-outlined text-[16px] text-electric-blue">${cat.icon || 'inventory_2'}</span>
             <span>${cat.count || 20}+ Modelos</span>
           </span>
-          <img src="${cat.image || 'https://placehold.co/400'}" alt="${cat.name}" class="category-card-img">
+          ${cat.image ? `
+            <img src="${cat.image}" alt="${cat.name}" class="category-card-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+            <div class="no-img-placeholder" style="display: none; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);"><span class="material-symbols-outlined" style="font-size: 48px; color: #00f0ff; opacity: 0.6;">${cat.icon || 'inventory_2'}</span><span style="font-size: 11px; margin-top: 4px;">Sin Imagen</span></div>
+          ` : `
+            <div class="no-img-placeholder" style="display: flex; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);"><span class="material-symbols-outlined" style="font-size: 48px; color: #00f0ff; opacity: 0.6;">${cat.icon || 'inventory_2'}</span><span style="font-size: 11px; margin-top: 4px;">Sin Imagen</span></div>
+          `}
         </div>
         <div class="p-6 flex flex-col justify-between flex-1 gap-4">
           <div>

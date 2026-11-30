@@ -35,6 +35,7 @@ urlpatterns = [
     path('api/', include('apps.product.api.routers')),
     path('api/promotions/', include('apps.promotions.api.routers')),
     path('api/notifications/', include('apps.notifications.api.routers')),
+    path('api/tiktok/', include('apps.tiktok.api.routers')),
     path('api/users/', include('apps.user.api.routers')),
     path('api/user/', include('apps.user.api.routers')),
 

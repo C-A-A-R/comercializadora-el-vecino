@@ -63,7 +63,7 @@
             <span class="material-symbols-outlined">auto_awesome</span>
             <span>Ver Combos del Mes</span>
           </a>
-          <a href="catalogo.html" class="btn btn-neon-cyan btn-lg">
+          <a href="./client/modules/product/product.html" class="btn btn-neon-cyan btn-lg">
             <span class="material-symbols-outlined">format_list_bulleted</span>
             <span>Explorar Catálogo Técnico</span>
           </a>
@@ -135,7 +135,7 @@
 
       <!-- Contenedor Dinámico de Combos -->
       <div id="combosContainer" class="combos-container">
-        <!-- Renderizado desde js/app.js con datos de js/data.js -->
+        <!-- Renderizado dinámicamente desde el backend Django -->
       </div>
     </div>
   </section>
@@ -173,180 +173,7 @@
 
       <div class="categories-carousel-viewport" id="catCarouselViewport">
         <div class="categories-carousel-track" id="catCarouselTrack">
-          <!-- COLUMNA 1 (Fila 1 Arriba / Fila 2 Abajo) -->
-          <!-- Tarjeta 1: Refrigeración -->
-          <a href="./client/modules/product/product.html?cat=refrigeracion" class="category-showcase-card"
-            aria-label="Ver categoría Refrigeración">
-            <img src="https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?auto=format&fit=crop&w=700&q=80"
-              alt="Línea de Refrigeración de Alta Gama" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Refrigeración</h3>
-              <p class="category-showcase-desc">
-                Neveras French Door, Side by Side y tecnología Inverter Linear.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- Tarjeta 2: Neveras Side by Side -->
-          <a href="./client/modules/product/product.html?cat=refrigeracion&subcat=Side%20by%20Side"
-            class="category-showcase-card" aria-label="Ver categoría Side by Side">
-            <img src="https://images.unsplash.com/photo-1584992236310-6edddc08acff?auto=format&fit=crop&w=700&q=80"
-              alt="Neveras Side by Side" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Side by Side</h3>
-              <p class="category-showcase-desc">
-                Gran capacidad con dispensador de agua y cubos de hielo.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- COLUMNA 2 -->
-          <!-- Tarjeta 3: Lavado & Secado -->
-          <a href="./client/modules/product/product.html?cat=lavado" class="category-showcase-card"
-            aria-label="Ver categoría Lavado y Secado">
-            <img src="https://images.unsplash.com/photo-1626806787461-102c1bfaaea1?auto=format&fit=crop&w=700&q=80"
-              alt="Línea de Lavado Inteligente y Secado" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Lavado &amp; Secado</h3>
-              <p class="category-showcase-desc">
-                Torres de lavado con calibración inteligente y ciclo vapor.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- Tarjeta 4: Secadoras Eléctricas -->
-          <a href="./client/modules/product/product.html?cat=lavado&subcat=Secadoras%20Eléctricas"
-            class="category-showcase-card" aria-label="Ver categoría Secadoras Eléctricas">
-            <img src="https://images.unsplash.com/photo-1582735689369-4fe89db7114c?auto=format&fit=crop&w=700&q=80"
-              alt="Secadoras Eléctricas de Ropa" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Secadoras de Ropa</h3>
-              <p class="category-showcase-desc">
-                Secado por condensación, bomba de calor y protección textil.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- COLUMNA 3 -->
-          <!-- Tarjeta 5: Climatización -->
-          <a href="./client/modules/product/product.html?cat=climatizacion" class="category-showcase-card"
-            aria-label="Ver categoría Climatización">
-            <img src="https://images.unsplash.com/photo-1527061011665-3652c757a4d4?auto=format&fit=crop&w=700&q=80"
-              alt="Línea de Climatización y Aires Split" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Climatización</h3>
-              <p class="category-showcase-desc">
-                Sistemas Split Inverter de alto confort térmico silencioso.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- Tarjeta 6: Aires Split Inverter -->
-          <a href="./client/modules/product/product.html?cat=climatizacion&subcat=Aires%20Split%20Inverter"
-            class="category-showcase-card" aria-label="Ver categoría Aires Split Inverter">
-            <img src="https://images.unsplash.com/photo-1621905251918-48416bd8575a?auto=format&fit=crop&w=700&q=80"
-              alt="Aires Split Inverter de Alta Eficiencia" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Aires Split Inverter</h3>
-              <p class="category-showcase-desc">
-                Ahorro hasta del 70%, gas ecológico y filtros antibacteriales.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- COLUMNA 4 -->
-          <!-- Tarjeta 7: Smart TV 4K & OLED -->
-          <a href="./client/modules/product/product.html?cat=tv-audio" class="category-showcase-card"
-            aria-label="Ver categoría Smart TV y Audio">
-            <img src="https://images.unsplash.com/photo-1593784991095-a205069470b6?auto=format&fit=crop&w=700&q=80"
-              alt="Smart TV 4K y Paneles OLED" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Smart TV 4K &amp; OLED</h3>
-              <p class="category-showcase-desc">
-                Paneles Neo QLED 4K, negros absolutos OLED y 144Hz.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- Tarjeta 8: Barras de Sonido & Audio -->
-          <a href="./client/modules/product/product.html?cat=tv-audio&subcat=Barras%20de%20Sonido"
-            class="category-showcase-card" aria-label="Ver categoría Barras de Sonido">
-            <img src="https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=700&q=80"
-              alt="Barras de Sonido Cinematográficas" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Audio &amp; Soundbars</h3>
-              <p class="category-showcase-desc">
-                Barras de sonido inalámbricas Dolby Atmos para cine en casa.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- COLUMNA 5 -->
-          <!-- Tarjeta 9: Dormitorios & Confort -->
-          <a href="./client/modules/product/product.html?cat=dormitorios" class="category-showcase-card"
-            aria-label="Ver categoría Dormitorios">
-            <img src="https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=700&q=80"
-              alt="Línea de Dormitorios y Camas" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Dormitorios</h3>
-              <p class="category-showcase-desc">
-                Tu descanso empieza aquí. Diseños para cada estilo y espacio.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
-
-          <!-- Tarjeta 10: Salas & Confort -->
-          <a href="./client/modules/product/product.html?cat=salas" class="category-showcase-card"
-            aria-label="Ver categoría Salas">
-            <img src="https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=700&q=80"
-              alt="Línea de Salas y Muebles de Confort" class="category-showcase-img" loading="lazy">
-            <div class="category-showcase-overlay"></div>
-            <div class="category-showcase-content">
-              <h3 class="category-showcase-title">Salas</h3>
-              <p class="category-showcase-desc">
-                Con diseño y confort, transformamos tu sala en calidez y bienestar.
-              </p>
-              <span class="category-showcase-btn">
-                <span>Ver categoría</span>
-              </span>
-            </div>
-          </a>
+          <!-- Inyectado dinámicamente desde el backend Django por index.js -->
         </div>
       </div>
     </div>
@@ -373,7 +200,7 @@
 
         <!-- Enlace de Acceso Rápido al Catálogo Completo -->
         <div class="featured-catalog-cta">
-          <a href="./catalogo.html" class="btn btn-outline-cyan flex items-center gap-xs"
+          <a href="./client/modules/product/product.html" class="btn btn-outline-cyan flex items-center gap-xs"
             style="text-decoration: none;">
             <span>Ver Catálogo Completo</span>
             <span class="material-symbols-outlined" style="font-size: 18px;">arrow_forward</span>
@@ -388,7 +215,7 @@
 
       <!-- Botón Inferior para Explorar Todo el Inventario -->
       <div class="text-center" style="margin-top: var(--space-2xl);">
-        <a href="./catalogo.html" class="btn btn-primary"
+        <a href="./client/modules/product/product.html" class="btn btn-primary"
           style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.85rem 2.25rem; font-weight: 700; text-decoration: none;">
           <span class="material-symbols-outlined" style="font-size: 20px;">inventory_2</span>
           <span>Explorar Catálogo Completo de Bodega</span>
@@ -456,7 +283,7 @@
               <span>Abrir WhatsApp Oficial</span>
             </a>
 
-            <a href="catalogo.html" class="btn btn-outline btn-full">
+            <a href="./client/modules/product/product.html" class="btn btn-outline btn-full">
               <span class="material-symbols-outlined">format_list_bulleted</span>
               <span>Explorar Fichas del Catálogo</span>
             </a>
@@ -515,11 +342,11 @@
 
   <!-- Datos & Configuración de Catálogo -->
   <script src="./js/config.js"></script>
-  <script src="./js/data.js"></script>
   <script src="./js/storage.js"></script>
-  <script type="module" src="./js/api.js"></script>
+  <script src="./js/api.js"></script>
   <script src="./js/service/auth.service.js"></script>
   <script src="./js/service/order.service.js"></script>
+  <script src="./js/service/product.service.js"></script>
   <script src="./client/modules/product/product.api.js"></script>
   <script src="./components/toast/toast.js"></script>
 

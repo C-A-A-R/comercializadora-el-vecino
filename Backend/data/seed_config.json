@@ -24,6 +24,21 @@
       "id_slug": "pequenos-electro",
       "category_name": "Pequeños Electro",
       "description": "Airfryers, cafeteras espresso, microondas Inverter y robots aspiradores."
+    },
+    {
+      "id_slug": "climatizacion",
+      "category_name": "Climatización",
+      "description": "Sistemas Split Inverter de alto confort térmico silencioso y ecológico."
+    },
+    {
+      "id_slug": "dormitorios",
+      "category_name": "Dormitorios",
+      "description": "Tu descanso empieza aquí. Diseños para cada estilo y confort."
+    },
+    {
+      "id_slug": "salas",
+      "category_name": "Salas",
+      "description": "Confort y calidez para transformar el espacio de tu hogar."
     }
   ],
   "products": [
@@ -33,13 +48,15 @@
       "category_slug": "refrigeracion",
       "price": 5299000,
       "brand": "Samsung",
+      "capacity": "602 Litros",
+      "voltage": "110V",
       "is_feature_product": true,
       "total_views": 342,
       "specs": [
         "Capacidad total neta: 602 Litros",
-        "Compresor Digital Inverter con 20 años de garantía",
-        "Sistema Twin Cooling Plus™ de doble enfriamiento",
-        "Acabado Glass Obsidian resistente a huellas",
+        "Compresor: Digital Inverter con 20 años de garantía",
+        "Tecnología: Twin Cooling Plus™ de doble enfriamiento",
+        "Acabado: Glass Obsidian resistente a huellas",
         "Garantía: 3 Años Oficial + Factura Legal DIAN"
       ],
       "description": "Tecnología Twin Cooling Plus™ con compresor Digital Inverter y acabado en cristal satinado de alta reflectividad arquitectónica."
@@ -50,25 +67,155 @@
       "category_slug": "smart-tvs-audio",
       "price": 6499000,
       "brand": "LG",
+      "capacity": "65 Pulgadas",
+      "voltage": "110-220V",
       "is_feature_product": true,
       "total_views": 289,
       "specs": [
-        "Panel OLED evo 4K 120Hz nativo",
-        "Procesador α9 Gen6 AI 4K de alto rango dinámico",
-        "Dolby Vision & Dolby Atmos integrado",
-        "4 puertos HDMI 2.1 compatibles con G-Sync & FreeSync",
+        "Panel: OLED evo 4K 120Hz nativo",
+        "Procesador: α9 Gen6 AI 4K de alto rango dinámico",
+        "Audio: Dolby Vision & Dolby Atmos integrado",
+        "Puertos: 4 puertos HDMI 2.1 compatibles con G-Sync & FreeSync",
         "Garantía: 2 Años Directo con Marca LG"
       ],
-      "description": "El referente mundial en imagen cinematográfica y gaming ultra responsivo."
+      "description": "El referente mundial en imagen cinematográfica y gaming ultra responsivo. Negros absolutos y brillo repotenciado con Light Boosting Algorithm."
+    },
+    {
+      "id_slug": "prod-003",
+      "product_name": "Lavadora Inteligente LG 22kg TurboWash 3D & AI DD",
+      "category_slug": "lavado-secado",
+      "price": 3499000,
+      "brand": "LG",
+      "capacity": "22 Kilogramos",
+      "voltage": "110V",
+      "is_feature_product": true,
+      "total_views": 182,
+      "specs": [
+        "Capacidad: 22 Kilogramos de carga",
+        "Motor: Inverter Direct Drive de alta durabilidad",
+        "Tecnología: 6 Motion DD con sensado automático de telas",
+        "Conectividad: Wi-Fi vía LG ThinQ para monitoreo remoto",
+        "Garantía: 10 Años en Motor Smart Inverter"
+      ],
+      "description": "Lavado rápido y eficiente que reduce el desgaste de prendas hasta un 18% mediante inteligencia artificial de sensado de carga."
+    },
+    {
+      "id_slug": "prod-004",
+      "product_name": "Consola Sony PlayStation 5 Slim 1TB + Control DualSense",
+      "category_slug": "gaming-tech",
+      "price": 2499000,
+      "brand": "Sony",
+      "capacity": "1TB SSD NVMe",
+      "voltage": "110-240V",
+      "is_feature_product": true,
+      "total_views": 278,
+      "specs": [
+        "Almacenamiento: Ultra rápido SSD 1TB NVMe",
+        "Inmersión: Audio 3D Tempest y gatillos adaptativos",
+        "Rendimiento: Trazado de rayos y soporte hasta 120 FPS en 4K",
+        "Diseño: 30% más compacto y ligero",
+        "Garantía: 1 Año Oficial Directo Sony Colombia"
+      ],
+      "description": "Edición oficial sellada con lector de disco Blu-ray Ultra HD. Compatible con todo el ecosistema de juegos PlayStation 5 y PlayStation 4."
+    },
+    {
+      "id_slug": "prod-005",
+      "product_name": "Microondas Panasonic Inverter 32L Cyclonic Wave",
+      "category_slug": "pequenos-electro",
+      "price": 849000,
+      "brand": "Panasonic",
+      "capacity": "32 Litros",
+      "voltage": "110V",
+      "is_feature_product": false,
+      "total_views": 95,
+      "specs": [
+        "Capacidad: 32 Litros",
+        "Potencia: Cocción continua Inverter 1100W",
+        "Sensor: Genius automático de temperatura",
+        "Panel: Minimalista frontal con control touch",
+        "Garantía: 1 Año Garantía de Fábrica"
+      ],
+      "description": "Cocción y descongelado uniforme sin resecar los alimentos gracias al flujo continuo de microondas Inverter de precisión."
+    },
+    {
+      "id_slug": "prod-006",
+      "product_name": "Smartphone Xiaomi 13T 256GB Óptica Leica 50MP 144Hz",
+      "category_slug": "gaming-tech",
+      "price": 2199000,
+      "brand": "Xiaomi",
+      "capacity": "256GB / 8GB RAM",
+      "voltage": "Carga 67W",
+      "is_feature_product": true,
+      "total_views": 164,
+      "specs": [
+        "Cámara: Sistema co-diseñado con Leica 50MP",
+        "Pantalla: CrystalRes AMOLED 144Hz",
+        "Batería: Carga Turbo 67W (5000 mAh)",
+        "Protección: Resistencia al agua y polvo IP68",
+        "Garantía: 2 Años con Factura y Homologación CRC"
+      ],
+      "description": "Fotografía profesional de nivel insignia y rendimiento fluido para multitarea y captura de video en 4K."
+    },
+    {
+      "id_slug": "prod-007",
+      "product_name": "Aire Acondicionado Split Inverter Midea 18,000 BTU",
+      "category_slug": "climatizacion",
+      "price": 1890000,
+      "brand": "Midea",
+      "capacity": "18,000 BTU",
+      "voltage": "220V",
+      "is_feature_product": true,
+      "total_views": 130,
+      "specs": [
+        "Capacidad de enfriamiento: 18,000 BTU",
+        "Tecnología: Inverter Quattro Ahorro 70%",
+        "Refrigerante: Gas ecológico R410A",
+        "Filtros: Alta densidad antibacteriales",
+        "Garantía: 5 Años en Compresor"
+      ],
+      "description": "Eficiencia energética de última generación, funcionamiento ultra silencioso y flujo de aire 3D envolvente para todo espacio."
+    },
+    {
+      "id_slug": "prod-008",
+      "product_name": "Barra de Sonido Samsung Q-Series HW-Q990C 11.1.4ch",
+      "category_slug": "smart-tvs-audio",
+      "price": 3290000,
+      "brand": "Samsung",
+      "capacity": "656W Potencia",
+      "voltage": "110-240V",
+      "is_feature_product": true,
+      "total_views": 150,
+      "specs": [
+        "Canales de Audio: 11.1.4 con subwoofer inalámbrico y satélites traseros",
+        "Tecnología: Dolby Atmos inalámbrico real & DTS:X",
+        "Sincronización: Q-Symphony con pantallas Samsung",
+        "Conectividad: HDMI eARC, Wi-Fi, Bluetooth y AirPlay 2",
+        "Garantía: 1 Año Oficial Samsung"
+      ],
+      "description": "La máxima experiencia de sonido envolvente tridimensional cinematográfico con calibración acústica SpaceFit Sound Pro."
     }
   ],
   "promotions": [
     {
       "id_slug": "promo-001",
       "name": "Combo Dúo Cocina Chef Línea Blanca",
-      "description": "Paquete de alta gama: Nevera Samsung SpaceMax 602L + Microondas Panasonic Inverter.",
+      "description": "Paquete de alta gama: Nevera Samsung SpaceMax 602L + Microondas Panasonic Inverter con despacho prioritario.",
       "price": 5890000,
-      "product_slugs": ["prod-001"]
+      "product_slugs": ["prod-001", "prod-005"]
+    },
+    {
+      "id_slug": "promo-002",
+      "name": "Especial Cine en Casa Pantallas 4K OLED + Barra Atmos",
+      "description": "Smart TV LG OLED 65\" evo C3 + Barra de Sonido Samsung Q-Series con calibración certificada.",
+      "price": 8990000,
+      "product_slugs": ["prod-002", "prod-008"]
+    },
+    {
+      "id_slug": "promo-003",
+      "name": "Temporada Gamer Pro PS5 Slim + Smartphone Xiaomi 13T",
+      "description": "Consola Sony PlayStation 5 Slim 1TB + Smartphone Xiaomi 13T 256GB con entrega inmediata.",
+      "price": 4390000,
+      "product_slugs": ["prod-004", "prod-006"]
     }
   ]
 }

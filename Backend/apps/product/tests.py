@@ -596,4 +596,303 @@ class DashboardSummaryAPITest(TestCase):
         self.assertEqual(prod_neg['negative_reviews_count'], 1)
 
 
+class SubCategoryAPITest(TestCase):
+    """Pruebas CRUD, filtrado, borrado lógico, restauración y rutas para SubCategory."""
+
+    def setUp(self):
+        from apps.product.models import Category, SubCategory
+
+        self.client = APIClient()
+        self.cat_fridge = Category.objects.create(category_name="Refrigeración")
+        self.cat_tv = Category.objects.create(category_name="Televisores")
+        self.subcat = SubCategory.objects.create(
+            sub_category_name="Side by Side",
+            description="Neveras de doble puerta",
+        )
+        self.subcat.categories.add(self.cat_fridge)
+
+    def test_list_and_filter_subcategories(self):
+        from apps.product.models import SubCategory
+
+        sub_tv = SubCategory.objects.create(sub_category_name="OLED 4K", description="Pantallas OLED")
+        sub_tv.categories.add(self.cat_tv)
+
+        res = self.client.get('/api/subcategories/')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['total_items'], 2)
+        self.assertEqual(len(data['results']), 2)
+
+        # Filtro por ?category=
+        res_filtered = self.client.get(f'/api/subcategories/?category={self.cat_fridge.id}')
+        self.assertEqual(res_filtered.status_code, 200)
+        self.assertEqual(res_filtered.json()['total_items'], 1)
+        self.assertEqual(res_filtered.json()['results'][0]['sub_category_name'], 'Side by Side')
+        self.assertEqual(res_filtered.json()['results'][0]['categories_detail'][0]['id'], self.cat_fridge.id)
+
+        # Ruta alias /api/sub-categories/ y búsqueda ?search=
+        res_alias = self.client.get('/api/sub-categories/?search=OLED')
+        self.assertEqual(res_alias.status_code, 200)
+        self.assertEqual(res_alias.json()['total_items'], 1)
+        self.assertEqual(res_alias.json()['results'][0]['sub_category_name'], 'OLED 4K')
+
+    def test_create_update_soft_delete_and_restore_subcategory(self):
+        from apps.product.models import SubCategory
+
+        # Crear
+        create_res = self.client.post(
+            '/api/subcategories/',
+            {
+                'sub_category_name': 'Inverter',
+                'description': 'Equipos de bajo consumo',
+                'categories': [self.cat_fridge.id],
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, 201)
+        created_id = create_res.json()['id']
+        self.assertEqual(create_res.json()['categories'], [self.cat_fridge.id])
+
+        # Actualizar
+        patch_res = self.client.patch(
+            f'/api/subcategories/{created_id}/',
+            {'categories': [self.cat_fridge.id, self.cat_tv.id]},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(set(patch_res.json()['categories']), {self.cat_fridge.id, self.cat_tv.id})
+
+        # Borrado lógico
+        del_res = self.client.delete(f'/api/subcategories/{created_id}/')
+        self.assertEqual(del_res.status_code, 204)
+        self.assertFalse(SubCategory.objects.filter(pk=created_id).exists())
+        self.assertTrue(SubCategory.all_objects.get(pk=created_id).is_deleted)
+
+        # Recreación restaura el registro y actualiza categorías M2M
+        restore_res = self.client.post(
+            '/api/subcategories/',
+            {
+                'sub_category_name': 'Inverter',
+                'description': 'Restaurada con nueva categoría',
+                'categories': [self.cat_tv.id],
+            },
+            format='json',
+        )
+        self.assertEqual(restore_res.status_code, 201)
+        self.assertEqual(restore_res.json()['id'], created_id)
+        self.assertEqual(restore_res.json()['categories'], [self.cat_tv.id])
+        self.assertEqual(restore_res.json()['description'], 'Restaurada con nueva categoría')
+
+    def test_swagger_schema_includes_subcategories(self):
+        from django.urls import include, path
+        from drf_yasg import openapi
+        from drf_yasg.generators import OpenAPISchemaGenerator
+
+        product_urlconf = [path('api/', include('apps.product.api.routers'))]
+        generator = OpenAPISchemaGenerator(
+            info=openapi.Info(title='Product Test API', default_version='v1'),
+            patterns=product_urlconf,
+        )
+        schema = generator.get_schema(public=True)
+        paths = list(schema.paths.keys())
+        self.assertIn('/subcategories/', paths)
+        self.assertIn('/sub-categories/', paths)
+
+
+class ProductMissingEndpointsAndSearchTest(TestCase):
+    """Pruebas para la corrección de búsqueda en ProductViewSet y endpoints faltantes."""
+
+    def setUp(self):
+        from apps.product.models import Category, SubCategory
+
+        self.client = APIClient()
+        self.category = Category.objects.create(category_name='Cocina', description='Electrodomésticos')
+        self.subcategory = SubCategory.objects.create(sub_category_name='Freidoras', description='Sin aceite')
+        self.subcategory.categories.add(self.category)
+        self.product = Product.objects.create(
+            product_name='Fritura de Aire Black+Decker HF4004B 4.5L',
+            brand='Black+Decker',
+            capacity='4.5L',
+            weight_type='kg',
+            price=140.00,
+        )
+        self.product.categories.add(self.category)
+        self.product.sub_categories.add(self.subcategory)
+
+    def _make_test_image(self, filename='sample.png'):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        buffer = io.BytesIO()
+        Image.new('RGB', (4, 4), color=(255, 0, 0)).save(buffer, format='PNG')
+        return SimpleUploadedFile(filename, buffer.getvalue(), content_type='image/png')
+
+    def test_product_search_regression_and_subcategory_filter(self):
+        """GET /api/products/?search=... no debe fallar por el campo eliminado 'security'."""
+        res = self.client.get('/api/products/?search=Fritura%20de%20Aire%20Black%2BDecker%20HF4004B%204.5L')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['total_items'], 1)
+        self.assertEqual(data['results'][0]['id'], self.product.id)
+
+        res_sub = self.client.get('/api/products/?search=Freidoras')
+        self.assertEqual(res_sub.status_code, 200)
+        self.assertEqual(res_sub.json()['total_items'], 1)
+
+        res_filter = self.client.get(f'/api/products/?sub_categories={self.subcategory.id}')
+        self.assertEqual(res_filter.status_code, 200)
+        self.assertEqual(res_filter.json()['total_items'], 1)
+
+    def test_product_features_crud_and_filter(self):
+        from apps.product.models import ProductFeature
+
+        other_product = Product.objects.create(product_name='Licuadora Test', price=60.00)
+        ProductFeature.objects.create(product=other_product, feature_name='Vasos', feature_value='Vidrio')
+
+        create_res = self.client.post(
+            '/api/product-features/',
+            {'product': self.product.id, 'feature_name': 'Capacidad', 'feature_value': '4.5 Litros'},
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, 201)
+        feature_id = create_res.json()['id']
+        self.assertEqual(create_res.json()['product'], self.product.id)
+
+        list_res = self.client.get(f'/api/product-features/?product={self.product.id}')
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(list_res.json()['total_items'], 1)
+        self.assertEqual(list_res.json()['results'][0]['feature_name'], 'Capacidad')
+
+        patch_res = self.client.patch(
+            f'/api/product-features/{feature_id}/',
+            {'feature_value': '4.5L Digital'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.json()['feature_value'], '4.5L Digital')
+
+        del_res = self.client.delete(f'/api/product-features/{feature_id}/')
+        self.assertEqual(del_res.status_code, 204)
+        self.assertEqual(self.client.get(f'/api/product-features/?product={self.product.id}').json()['total_items'], 0)
+        self.assertTrue(ProductFeature.all_objects.get(pk=feature_id).is_deleted)
+
+    def test_product_color_and_angle_images_crud(self):
+        import tempfile
+        from django.test import override_settings
+        from apps.product.models import ProductColorImage, ProductAngleImage
+
+        with tempfile.TemporaryDirectory() as tmpdir, override_settings(MEDIA_ROOT=tmpdir):
+            color_res = self.client.post(
+                '/api/product-color-images/',
+                {
+                    'product': self.product.id,
+                    'color_image': self._make_test_image('black.png'),
+                    'color_hex': '#000000',
+                    'color_name': 'Negro Matte',
+                },
+                format='multipart',
+            )
+            self.assertEqual(color_res.status_code, 201)
+            color_id = color_res.json()['id']
+
+            color_list = self.client.get(f'/api/product-color-images/?product={self.product.id}')
+            self.assertEqual(color_list.status_code, 200)
+            self.assertEqual(color_list.json()['total_items'], 1)
+            self.assertEqual(color_list.json()['results'][0]['color_name'], 'Negro Matte')
+
+            color_del = self.client.delete(f'/api/product-color-images/{color_id}/')
+            self.assertEqual(color_del.status_code, 204)
+            self.assertTrue(ProductColorImage.all_objects.get(pk=color_id).is_deleted)
+
+            angle_res = self.client.post(
+                '/api/product-angle-images/',
+                {
+                    'product': self.product.id,
+                    'image': self._make_test_image('front.png'),
+                    'angle': 'Frontal',
+                },
+                format='multipart',
+            )
+            self.assertEqual(angle_res.status_code, 201)
+            angle_id = angle_res.json()['id']
+
+            angle_list = self.client.get(f'/api/product-angle-images/?product={self.product.id}')
+            self.assertEqual(angle_list.status_code, 200)
+            self.assertEqual(angle_list.json()['total_items'], 1)
+            self.assertEqual(angle_list.json()['results'][0]['angle'], 'Frontal')
+
+            angle_del = self.client.delete(f'/api/product-angle-images/{angle_id}/')
+            self.assertEqual(angle_del.status_code, 204)
+            self.assertTrue(ProductAngleImage.all_objects.get(pk=angle_id).is_deleted)
+
+    def test_product_reviews_standalone_crud_and_sentiment(self):
+        create_res = self.client.post(
+            '/api/product-reviews/',
+            {'product': self.product.id, 'comment': 'Excelente producto, muy recomendado'},
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, 201)
+        review_id = create_res.json()['id']
+        self.assertEqual(create_res.json()['sentiment_label'], 'positive')
+
+        list_res = self.client.get(f'/api/product-reviews/?product={self.product.id}&sentiment_label=positive')
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(list_res.json()['total_items'], 1)
+
+        patch_res = self.client.patch(
+            f'/api/product-reviews/{review_id}/',
+            {'comment': 'Terrible, pésimo y defectuoso'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.json()['sentiment_label'], 'negative')
+
+        del_res = self.client.delete(f'/api/product-reviews/{review_id}/')
+        self.assertEqual(del_res.status_code, 204)
+        self.product.refresh_from_db()
+        self.assertAlmostEqual(self.product.sentiment_score, 0.5, places=2)
+
+    def test_product_view_logs_read_only_endpoint(self):
+        self.client.post(f'/api/products/{self.product.id}/view/')
+        self.client.post(f'/api/products/{self.product.id}/view/')
+
+        list_res = self.client.get(f'/api/product-view-logs/?product={self.product.id}')
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(list_res.json()['total_items'], 2)
+
+        post_res = self.client.post(
+            '/api/product-view-logs/',
+            {'product': self.product.id, 'ip_address': '127.0.0.1'},
+            format='json',
+        )
+        self.assertEqual(post_res.status_code, 405)
+
+    def test_swagger_schema_includes_all_product_model_routes(self):
+        from django.urls import include, path
+        from drf_yasg import openapi
+        from drf_yasg.generators import OpenAPISchemaGenerator
+
+        product_urlconf = [path('api/', include('apps.product.api.routers'))]
+        generator = OpenAPISchemaGenerator(
+            info=openapi.Info(title='Product Test API', default_version='v1'),
+            patterns=product_urlconf,
+        )
+        schema = generator.get_schema(public=True)
+        paths = list(schema.paths.keys())
+        for expected_path in [
+            '/categories/',
+            '/subcategories/',
+            '/sub-categories/',
+            '/products/',
+            '/product-features/',
+            '/product-color-images/',
+            '/product-angle-images/',
+            '/product-reviews/',
+            '/product-view-logs/',
+        ]:
+            self.assertIn(expected_path, paths)
+
+
+
 

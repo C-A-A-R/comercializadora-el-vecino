@@ -111,6 +111,7 @@ const Navbar = {
     // Calcular rutas relativas según el nivel de anidación de la pantalla actual
     const rootPrefix = this.getRootPrefix();
     const catalogUrl = `${rootPrefix}client/modules/product/product.html`;
+    const tiktokUrl = `${rootPrefix}client/modules/tiktok/tiktok.html`;
     const logoUrl = this.getLogoPath();
 
     // Actualizar automáticamente el icono de pestaña (favicon) en la pantalla
@@ -118,6 +119,16 @@ const Navbar = {
 
     // Obtener enlaces a redes sociales y canales de contacto directo
     const social = this.getSocialLinks();
+
+    // Comprobar estado previo en caché para evitar parpadeo visual
+    let hasPromosCached = false;
+    try {
+      hasPromosCached = (
+        (Array.isArray(window.backendCombos) && window.backendCombos.length > 0) ||
+        sessionStorage.getItem('el_vecino_has_promotions') === 'true'
+      );
+    } catch (e) {}
+    const promoDisplay = hasPromosCached ? '' : 'none';
 
     let target = document.querySelector(selector);
     if (!target) {
@@ -161,10 +172,10 @@ const Navbar = {
           <nav class="desktop-nav">
             <ul class="nav-links">
               <li><a href="${rootPrefix}index.html" class="nav-link ${activePath === 'inicio' ? 'active' : ''}">Inicio</a></li>
-              <li><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
+              <li class="nav-item-promo" id="navItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
               <li><a href="${catalogUrl}" class="nav-link ${activePath === 'catalogo' ? 'active' : ''}">Catálogo</a></li>
               <li><a href="${rootPrefix}categorias.html" class="nav-link ${activePath === 'categorias' ? 'active' : ''}">Categorías</a></li>
-              <li><a href="${rootPrefix}tiktok.html" class="nav-link ${activePath === 'tiktok' ? 'active' : ''}">Vídeo Catálogo</a></li>
+              <li><a href="${tiktokUrl}" class="nav-link ${activePath === 'tiktok' ? 'active' : ''}">Vídeo Catálogo</a></li>
               
               <!-- Contacto con menú desplegable de Redes Sociales -->
               <li class="nav-item-dropdown" id="navContactDropdown">
@@ -314,11 +325,11 @@ const Navbar = {
           <ul class="mobile-nav-links">
             <li><a href="${rootPrefix}index.html" class="mobile-nav-link ${activePath === 'inicio' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-cyan">home</span> Inicio</a></li>
             <li><a href="javascript:void(0)" class="mobile-nav-link" onclick="closeMobileOverlays(); Navbar.openCart();"><span class="material-symbols-outlined text-electric-blue">shopping_cart</span> <span style="flex:1;">Lista de Cotización</span> <span class="cart-count-pill mobile-drawer-cart-pill" id="mobileDrawerCartPill">0</span></a></li>
-            <li><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li>
+            <li class="mobile-nav-item-promo" id="mobileNavItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li>
             <li><a href="${catalogUrl}" class="mobile-nav-link ${activePath === 'catalogo' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">format_list_bulleted</span> Catálogo Técnico</a></li>
             <li><a href="${rootPrefix}categorias.html" class="mobile-nav-link ${activePath === 'categorias' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">grid_view</span> Categorías</a></li>
             <li><a href="${rootPrefix}destacados.html" class="mobile-nav-link ${activePath === 'destacados' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">star</span> Destacados</a></li>
-            <li><a href="${rootPrefix}tiktok.html" class="mobile-nav-link ${activePath === 'tiktok' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">smart_display</span> Vídeo Catálogo</a></li>
+            <li><a href="${tiktokUrl}" class="mobile-nav-link ${activePath === 'tiktok' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">smart_display</span> Vídeo Catálogo</a></li>
             
             <!-- Contacto Desplegable / Acordeón Móvil (Redes Sociales) -->
             <li class="mobile-nav-accordion" id="mobileContactAccordion">
@@ -410,6 +421,7 @@ const Navbar = {
     this.bindEvents(rootPrefix);
     this.initSearch(rootPrefix);
     this.updateCartBadge();
+    this.checkPromotionsAvailability(rootPrefix);
   },
 
   bindEvents(rootPrefix) {
@@ -565,6 +577,10 @@ const Navbar = {
     const handleCartUpdate = () => Navbar.updateCartBadge();
     window.addEventListener('cart:updated', handleCartUpdate);
     window.addEventListener('storage', handleCartUpdate);
+
+    // Sincronización continua de disponibilidad de promociones
+    const handlePromosUpdate = () => Navbar.checkPromotionsAvailability(rootPrefix);
+    window.addEventListener('promotions:updated', handlePromosUpdate);
 
     // Interacción Dropdown Contacto en Desktop (Click y Hover)
     if (contactDropdownBtn && !contactDropdownBtn.dataset.bound) {
@@ -733,31 +749,34 @@ const Navbar = {
   executeSearch(query) {
     const q = query.toLowerCase();
 
-    // 1. Obtener productos disponibles
+    // 1. Obtener productos disponibles desde backend / almacenamiento reactivo
     let products = [];
-    if (window.PRODUCTS_DATA && Array.isArray(window.PRODUCTS_DATA)) {
-      products = window.PRODUCTS_DATA;
-    } else if (window.Storage?.getProducts) {
+    if (window.Storage?.getProducts) {
       products = window.Storage.getProducts();
+    } else if (window.currentProductsList) {
+      products = window.currentProductsList;
     }
     products = products.map(p => (window.Api?.normalizeProduct ? window.Api.normalizeProduct(p) : p));
 
-    // 2. Obtener categorías
-    const categories = window.CATEGORIES_DATA || [];
-
-    // 3. Obtener subcategorías
-    let subcategories = window.SUBCATEGORIES_DATA || [];
-    if (!subcategories.length) {
-      // Extraer dinámicamente de productos si no están precargadas
-      const subcatSet = new Set();
-      products.forEach(p => {
-        if (p.subcategory) subcatSet.add(p.subcategory);
-      });
-      subcategories = Array.from(subcatSet).map(name => ({ id: name, name }));
+    // 2. Obtener categorías desde backend / caché reactivo
+    let categories = [];
+    try {
+      const cached = localStorage.getItem('el_vecino_categories_cache');
+      if (cached) categories = JSON.parse(cached);
+    } catch (e) {}
+    if (!categories.length && window.currentCategoriesList) {
+      categories = window.currentCategoriesList;
     }
 
-    // 4. Obtener combos
-    const combos = window.COMBOS_DATA || [];
+    // 3. Obtener subcategorías extraídas de los productos
+    const subcatSet = new Set();
+    products.forEach(p => {
+      if (p.subcategory) subcatSet.add(p.subcategory);
+    });
+    const subcategories = Array.from(subcatSet).map(name => ({ id: name, name }));
+
+    // 4. Obtener combos desde backend
+    const combos = window.backendCombos || [];
 
     // Filtrar Productos
     const matchedProducts = products.filter(p => {
@@ -845,8 +864,13 @@ const Navbar = {
         const detailHref = `${rootPrefix}client/modules/product/detail.html?id=${p.id}`;
         html += `
           <a href="${detailHref}" class="search-result-item" onclick="window.closeMobileOverlays?.(); if(window.ProductCard?.openDetail){event.preventDefault(); window.ProductCard.openDetail('${p.id}', '${detailHref}');}">
-            <div class="search-item-thumb">
-              <img src="${p.image || 'https://placehold.co/80'}" alt="${this.escapeHTML(p.name)}" loading="lazy">
+            <div class="search-item-thumb" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
+              ${p.image ? `
+                <img src="${p.image}" alt="${this.escapeHTML(p.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';">
+                <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #00f0ff; opacity: 0.7;">${p.icon || 'inventory_2'}</span>
+              ` : `
+                <span class="material-symbols-outlined" style="font-size: 20px; color: #00f0ff; opacity: 0.7;">${p.icon || 'inventory_2'}</span>
+              `}
             </div>
             <div class="search-item-details">
               <span class="search-item-title">${this.escapeHTML(p.name)}</span>
@@ -931,8 +955,13 @@ const Navbar = {
         const promoHref = `${rootPrefix}promociones.html#${cb.id}`;
         html += `
           <a href="${promoHref}" class="search-result-item" onclick="window.closeMobileOverlays?.()">
-            <div class="search-item-thumb">
-              <img src="${cb.image || 'https://placehold.co/80'}" alt="${this.escapeHTML(cb.title || cb.name)}" loading="lazy">
+            <div class="search-item-thumb" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
+              ${cb.image ? `
+                <img src="${cb.image}" alt="${this.escapeHTML(cb.title || cb.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';">
+                <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
+              ` : `
+                <span class="material-symbols-outlined" style="font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
+              `}
             </div>
             <div class="search-item-details">
               <span class="search-item-title">${this.escapeHTML(cb.title || cb.name)}</span>
@@ -1053,6 +1082,75 @@ const Navbar = {
       document.head.appendChild(s);
     } else if (window.CartModal?.init) {
       window.CartModal.init();
+    }
+  },
+
+  /**
+   * Valida dinámicamente con el backend Django si existen promociones o combos disponibles.
+   * La opción 'Promociones & Combos' solo se muestra en la barra si hay promociones o combos vigentes.
+   */
+  async checkPromotionsAvailability(rootPrefix = '') {
+    const desktopItem = document.getElementById('navItemPromo');
+    const mobileItem = document.getElementById('mobileNavItemPromo');
+
+    try {
+      let combos = [];
+
+      // 1. Si ya se cargaron en window.backendCombos
+      if (Array.isArray(window.backendCombos) && window.backendCombos.length > 0) {
+        combos = window.backendCombos;
+      }
+      // 2. Si ProductApi está disponible
+      else if (window.ProductApi && typeof window.ProductApi.getAllPromotions === 'function') {
+        combos = await window.ProductApi.getAllPromotions();
+      }
+      else if (window.ProductApi && typeof window.ProductApi.getCombos === 'function') {
+        combos = await window.ProductApi.getCombos();
+      }
+      // 3. Si Api está disponible
+      else if (window.Api && typeof window.Api.get === 'function') {
+        const response = await window.Api.get('/promotions/combos/');
+        combos = window.Api.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
+      }
+      // 4. Fetch directo al endpoint del backend Django
+      else {
+        const apiBase = window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api';
+        const url = `${apiBase.replace(/\/+$/, '')}/promotions/combos/`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          combos = data?.results || (Array.isArray(data) ? data : []);
+        }
+      }
+
+      const hasAvailableCombos = Array.isArray(combos) && combos.length > 0;
+
+      // Actualizar estado en memoria y almacenamiento para navegación instantánea
+      if (hasAvailableCombos) {
+        window.backendCombos = combos;
+        try { sessionStorage.setItem('el_vecino_has_promotions', 'true'); } catch (e) {}
+      } else {
+        window.backendCombos = [];
+        try { sessionStorage.setItem('el_vecino_has_promotions', 'false'); } catch (e) {}
+      }
+
+      // Aplicar visibilidad en la barra (desktop y móvil)
+      if (desktopItem) {
+        desktopItem.style.display = hasAvailableCombos ? '' : 'none';
+      }
+      if (mobileItem) {
+        mobileItem.style.display = hasAvailableCombos ? '' : 'none';
+      }
+
+      return hasAvailableCombos;
+    } catch (err) {
+      console.warn('[Navbar] No se pudo verificar la disponibilidad de promociones:', err.message);
+      // En caso de fallo de red, recurrir al estado guardado en caché
+      let wasCached = false;
+      try { wasCached = sessionStorage.getItem('el_vecino_has_promotions') === 'true'; } catch (e) {}
+      if (desktopItem) desktopItem.style.display = wasCached ? '' : 'none';
+      if (mobileItem) mobileItem.style.display = wasCached ? '' : 'none';
+      return wasCached;
     }
   },
 

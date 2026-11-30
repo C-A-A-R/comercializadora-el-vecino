@@ -1,39 +1,33 @@
 /**
  * promociones.api.js - Service gateway connecting the promotions module with api.js
+ * Conexión exclusiva a los endpoints del Backend Django REST Framework (/api/promotions/combos/)
  */
 
 const PromocionesApi = {
   /**
-   * Fetches active promotional campaigns and combos
+   * Fetches active promotional campaigns and combos from Django backend
    */
   async getPromociones() {
     try {
       const response = await window.Api.get('/promotions/combos/');
-      const rawPromos = window.Api.extractResults(response);
-      return rawPromos.map(p => window.Api.normalizePromotion(p));
+      const rawPromos = window.Api?.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
+      return rawPromos.map(p => window.Api?.normalizePromotion ? window.Api.normalizePromotion(p) : p);
     } catch (error) {
-      console.warn('[PromocionesApi] Error fetching promotions from backend, using fallback:', error);
-      if (window.CONFIG?.MOCK_PROMOTIONS) {
-        return window.CONFIG.MOCK_PROMOTIONS.map(p => window.Api.normalizePromotion(p));
-      }
-      return [];
+      console.error('[PromocionesApi] Error fetching promotions from backend:', error);
+      throw error;
     }
   },
 
   /**
-   * Fetches single promotion details
+   * Fetches single promotion details from Django backend
    */
   async getPromocionById(id) {
     try {
       const response = await window.Api.get(`/promotions/combos/${id}/`);
-      const rawData = response.data || response;
-      return window.Api.normalizePromotion(rawData);
+      const rawData = response?.data || response;
+      return window.Api?.normalizePromotion ? window.Api.normalizePromotion(rawData) : rawData;
     } catch (error) {
-      console.warn(`[PromocionesApi] Error fetching promotion ${id}, trying fallback:`, error);
-      if (window.CONFIG?.MOCK_PROMOTIONS) {
-        const found = window.CONFIG.MOCK_PROMOTIONS.find(p => String(p.id) === String(id));
-        if (found) return window.Api.normalizePromotion(found);
-      }
+      console.error(`[PromocionesApi] Error fetching promotion #${id} from backend:`, error);
       throw error;
     }
   }

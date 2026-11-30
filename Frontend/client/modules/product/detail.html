@@ -85,7 +85,11 @@
             </div>
 
             <!-- Product Main Image -->
-            <img id="detailMainImg" class="detail-gallery-img" src="https://placehold.co/500" alt="Producto">
+            <img id="detailMainImg" class="detail-gallery-img" src="" alt="Producto" style="display: none;">
+            <div id="detailNoImgPlaceholder" class="no-img-placeholder" style="display: none; height: 380px; width: 100%; align-items: center; justify-content: center; flex-direction: column; background: rgba(15, 23, 42, 0.6); color: var(--text-muted); border-radius: var(--radius-lg, 8px);">
+              <span class="material-symbols-outlined" style="font-size: 72px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">inventory_2</span>
+              <span style="font-size: 13px; margin-top: 8px; letter-spacing: 0.05em;">Sin Imagen Registrada</span>
+            </div>
 
             <!-- Lupa: Magnifier Lens Follower -->
             <div id="detailZoomLens" class="detail-zoom-lens" aria-hidden="true"></div>
@@ -319,9 +323,8 @@
 
   <!-- Scripts -->
   <script src="../../../js/config.js"></script>
-  <script src="../../../js/data.js"></script>
   <script src="../../../js/storage.js"></script>
-  <script type="module" src="../../../js/api.js"></script>
+  <script src="../../../js/api.js"></script>
   <script src="../../../js/service/auth.service.js"></script>
   <script src="../../../js/service/order.service.js"></script>
   <script src="../../../js/service/product.service.js"></script>

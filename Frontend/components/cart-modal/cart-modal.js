@@ -193,7 +193,12 @@ const CartModal = {
 
     cartBody.innerHTML = cart.map(item => `
       <div class="cart-item" data-id="${item.id}">
-        <img class="cart-item-img" src="${item.image || 'https://placehold.co/100'}" alt="${item.name}" loading="lazy">
+        ${item.image ? `
+          <img class="cart-item-img" src="${item.image}" alt="${item.name}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+          <div class="cart-item-img" style="display: none; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);"><span class="material-symbols-outlined" style="font-size: 24px; color: #00f0ff; opacity: 0.7;">inventory_2</span></div>
+        ` : `
+          <div class="cart-item-img" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);"><span class="material-symbols-outlined" style="font-size: 24px; color: #00f0ff; opacity: 0.7;">inventory_2</span></div>
+        `}
         <div class="cart-item-info">
           <div>
             <div class="cart-item-title" title="${item.name}">${item.name}</div>

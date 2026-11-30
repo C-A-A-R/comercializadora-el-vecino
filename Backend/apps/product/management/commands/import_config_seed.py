@@ -9,7 +9,7 @@ from apps.promotions.models import PromotionCombo, ProductCombo
 
 
 class Command(BaseCommand):
-    help = 'Importa y siembra los datos del catálogo desde config.js (seed_config.json) hacia los modelos de Django.'
+    help = 'Importa y siembra los datos del catálogo desde seed_config.json hacia los modelos de Django.'
 
     def handle(self, *args, **options):
         json_path = os.path.join(settings.BASE_DIR, 'data', 'seed_config.json')
@@ -45,11 +45,24 @@ class Command(BaseCommand):
                     defaults={
                         'price': prod_data.get('price', 0),
                         'brand': prod_data.get('brand', ''),
+                        'capacity': prod_data.get('capacity', ''),
+                        'voltage': prod_data.get('voltage', ''),
                         'is_feature_product': prod_data.get('is_feature_product', False),
                         'total_views': prod_data.get('total_views', 0),
                         'description': prod_data.get('description', '')
                     }
                 )
+                if not created:
+                    if prod_data.get('capacity'):
+                        product.capacity = prod_data.get('capacity')
+                    if prod_data.get('voltage'):
+                        product.voltage = prod_data.get('voltage')
+                    if prod_data.get('brand'):
+                        product.brand = prod_data.get('brand')
+                    product.price = prod_data.get('price', product.price)
+                    product.is_feature_product = prod_data.get('is_feature_product', product.is_feature_product)
+                    product.save()
+
                 product_map[prod_data['id_slug']] = product
 
                 # Asignar categoría
@@ -73,7 +86,7 @@ class Command(BaseCommand):
                         feature_value=fval
                     )
 
-                status_str = "Creado" if created else "Ya existía"
+                status_str = "Creado" if created else "Actualizado"
                 self.stdout.write(self.style.SUCCESS(f"  [Producto] {product.product_name} (${product.price}) ({status_str})"))
 
             # 3. Importar Combos Promocionales

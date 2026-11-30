@@ -30,12 +30,18 @@ const ProductModal = {
     this.init();
 
     let product = null;
-    if (window.ProductService) {
+    if (window.ProductApi && typeof window.ProductApi.getProductById === 'function') {
+      try {
+        product = await window.ProductApi.getProductById(productId);
+      } catch (e) {
+        console.warn('[ProductModal] Error obteniendo producto del backend:', e);
+      }
+    } else if (window.ProductService) {
       product = await window.ProductService.getById(productId);
     }
     if (!product) {
       const all = window.Storage?.getProducts() || [];
-      product = all.find(p => p.id === productId);
+      product = all.find(p => String(p.id) === String(productId));
     }
 
     if (!product) {
@@ -79,9 +85,20 @@ const ProductModal = {
 
     content.innerHTML = `
       <div class="product-modal-grid">
-        <div class="product-modal-gallery">
+        <div class="product-modal-gallery" style="display: flex; flex-direction: column; align-items: center;">
           ${product.badge ? `<span class="product-card-badge">${product.badge}</span>` : ''}
-          <img class="product-modal-img" src="${product.image || 'https://placehold.co/400'}" alt="${product.name}">
+          ${product.image ? `
+            <img class="product-modal-img" src="${product.image}" alt="${product.name}" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+            <div class="no-img-placeholder" style="display: none; height: 260px; width: 100%; align-items: center; justify-content: center; flex-direction: column; background: rgba(15, 23, 42, 0.6); border-radius: 8px; color: var(--text-muted);">
+              <span class="material-symbols-outlined" style="font-size: 56px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${product.icon || 'inventory_2'}</span>
+              <span style="font-size: 12px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen Registrada</span>
+            </div>
+          ` : `
+            <div class="no-img-placeholder" style="display: flex; height: 260px; width: 100%; align-items: center; justify-content: center; flex-direction: column; background: rgba(15, 23, 42, 0.6); border-radius: 8px; color: var(--text-muted);">
+              <span class="material-symbols-outlined" style="font-size: 56px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${product.icon || 'inventory_2'}</span>
+              <span style="font-size: 12px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen Registrada</span>
+            </div>
+          `}
           <div class="mt-4 flex items-center gap-2 text-xs text-on-surface-variant">
             <span class="w-2 h-2 rounded-full bg-neon-cyan animate-pulse"></span>
             <span>Verificado en Bodega Central</span>

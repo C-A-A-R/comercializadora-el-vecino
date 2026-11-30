@@ -10,6 +10,7 @@ from apps.base.api import BaseViewSet
 from apps.base.pagination import StandardResultsSetPagination
 from apps.product.models import (
     Category,
+    SubCategory,
     Product,
     ProductFeature,
     ProductColorImage,
@@ -19,9 +20,15 @@ from apps.product.models import (
 )
 from apps.product.api.serializers import (
     CategorySerializer,
+    SubCategorySerializer,
     ProductSerializer,
+    ProductFeatureDetailSerializer,
+    ProductColorImageDetailSerializer,
+    ProductAngleImageDetailSerializer,
     ProductReviewSerializer,
-    ProductReviewCreateSerializer
+    ProductReviewCreateSerializer,
+    ProductReviewDetailSerializer,
+    ProductViewLogSerializer,
 )
 from apps.product.services.sentiment import classify_comment
 from apps.product.services.scoring import recalculate_product_metrics
@@ -48,6 +55,56 @@ class CategoryViewSet(BaseViewSet):
     search_fields = ['category_name', 'description']
     ordering_fields = ['id', 'category_name', 'created_at']
     ordering = ['category_name']
+
+
+class SubCategoryViewSet(BaseViewSet):
+    """
+    ViewSet para la gestión CRUD de Subcategorías.
+    Soporta paginación, filtrado por categoría (?category= / ?categories=),
+    búsqueda por nombre/descripción/categoría, ordenamiento y borrado lógico.
+    """
+    serializer_class = SubCategorySerializer
+    permission_classes = [permissions.AllowAny]
+    filterset_fields = ['categories']
+    search_fields = ['sub_category_name', 'description', 'categories__category_name']
+    ordering_fields = ['id', 'sub_category_name', 'created_at']
+    ordering = ['sub_category_name']
+
+    def get_queryset(self):
+        queryset = SubCategory.objects.filter(is_deleted=False).prefetch_related(
+            Prefetch('categories', queryset=Category.objects.filter(is_deleted=False))
+        )
+        if getattr(self, 'swagger_fake_view', False) or not self.request:
+            return queryset
+
+        cat_param = self.request.query_params.get('category') or self.request.query_params.get('cat')
+        if cat_param and cat_param.lower() != 'all':
+            queryset = queryset.filter(categories__id=cat_param)
+
+        return queryset.distinct()
+
+    def create(self, request, *args, **kwargs):
+        raw_cats = None
+        if 'categories' in request.data:
+            raw_cats = (
+                request.data.getlist('categories')
+                if hasattr(request.data, 'getlist')
+                else request.data.get('categories')
+            )
+
+        response = super().create(request, *args, **kwargs)
+
+        if response.status_code == status.HTTP_201_CREATED and isinstance(raw_cats, list):
+            subcat_id = response.data.get('id')
+            if subcat_id:
+                parsed_ids = [int(x) for x in raw_cats if str(x).isdigit()]
+                subcat = SubCategory.objects.filter(pk=subcat_id).first()
+                if subcat and set(subcat.categories.values_list('id', flat=True)) != set(parsed_ids):
+                    valid_cats = Category.objects.filter(id__in=parsed_ids, is_deleted=False)
+                    subcat.categories.set(valid_cats)
+                    response.data = self.get_serializer(subcat).data
+
+        return response
 
 
 
@@ -175,22 +232,23 @@ class ExportCatalogPDFAPIView(APIView):
 class ProductViewSet(BaseViewSet):
     """
     ViewSet para la gestión CRUD de Productos.
-    - Soporta filtrado por categoría, destacado, marca, voltaje.
-    - Soporta búsqueda por texto en nombre, descripción, marca, capacidad, voltaje, seguridad y relaciones.
+    - Soporta filtrado por categoría, subcategoría, destacado, marca, voltaje.
+    - Soporta búsqueda por texto en nombre, descripción, marca, capacidad, voltaje, peso y relaciones.
     - Soporta ordenamiento por precio, fecha, nombre, marca, ranking_score y total_views.
     - Responde por defecto con paginación optimizada sin cuellos de botella (evita N+1 con prefetch).
     """
     serializer_class = ProductSerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ['categories', 'is_feature_product', 'brand', 'voltage']
+    filterset_fields = ['categories', 'sub_categories', 'is_feature_product', 'brand', 'voltage']
     search_fields = [
         'product_name',
         'description',
         'brand',
         'capacity',
         'voltage',
-        'security',
-        'categories__category_name'
+        'weight_type',
+        'categories__category_name',
+        'sub_categories__sub_category_name',
     ]
     ordering_fields = [
         'id', 'product_name', 'price', 'created_at', 'brand',
@@ -200,6 +258,9 @@ class ProductViewSet(BaseViewSet):
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
+        if getattr(self, 'swagger_fake_view', False):
+            context['top_5_product_ids'] = set()
+            return context
         top_5_ids = list(
             Product.objects.filter(is_deleted=False)
             .order_by('-ranking_score', '-total_views')
@@ -214,15 +275,22 @@ class ProductViewSet(BaseViewSet):
             positive_reviews_count=Count('reviews', filter=Q(reviews__sentiment_label='positive', reviews__is_deleted=False), distinct=True)
         ).prefetch_related(
             'categories',
+            'sub_categories',
             Prefetch('features', queryset=ProductFeature.objects.filter(is_deleted=False)),
             Prefetch('color_images', queryset=ProductColorImage.objects.filter(is_deleted=False)),
             Prefetch('angle_images', queryset=ProductAngleImage.objects.filter(is_deleted=False))
         )
 
-        cat_param = self.request.query_params.get('category') or self.request.query_params.get('cat')
+        if getattr(self, 'swagger_fake_view', False) or not self.request:
+            return queryset.distinct()
 
+        cat_param = self.request.query_params.get('category') or self.request.query_params.get('cat')
         if cat_param and cat_param.lower() != 'all':
             queryset = queryset.filter(categories__id=cat_param)
+
+        sub_cat_param = self.request.query_params.get('sub_category') or self.request.query_params.get('subcat')
+        if sub_cat_param and sub_cat_param.lower() != 'all':
+            queryset = queryset.filter(sub_categories__id=sub_cat_param)
 
         return queryset.distinct()
 
@@ -338,3 +406,99 @@ class ProductViewSet(BaseViewSet):
                 ProductReviewSerializer(review).data,
                 status=status.HTTP_201_CREATED
             )
+
+
+class BaseProductRelatedViewSet(BaseViewSet):
+    """
+    Clase base para ViewSets CRUD de recursos dependientes de Product.
+    Filtra registros y productos padres activos evitando N+1 con select_related.
+    """
+    permission_classes = [permissions.AllowAny]
+    ordering_fields = ['id', 'created_at', 'updated_at']
+    ordering = ['-id']
+
+    def get_queryset(self):
+        model = self.get_serializer_class().Meta.model
+        return model.objects.filter(
+            is_deleted=False,
+            product__is_deleted=False,
+        ).select_related('product')
+
+
+class ProductFeatureViewSet(BaseProductRelatedViewSet):
+    """ViewSet CRUD para características de productos (/api/product-features/)."""
+
+    serializer_class = ProductFeatureDetailSerializer
+    filterset_fields = ['product']
+    search_fields = ['feature_name', 'feature_value', 'product__product_name']
+    ordering_fields = ['id', 'feature_name', 'created_at']
+    ordering = ['id']
+
+
+class ProductColorImageViewSet(BaseProductRelatedViewSet):
+    """ViewSet CRUD para imágenes por color de productos (/api/product-color-images/)."""
+
+    serializer_class = ProductColorImageDetailSerializer
+    filterset_fields = ['product', 'color_hex']
+    search_fields = ['color_name', 'color_hex', 'product__product_name']
+    ordering_fields = ['id', 'color_name', 'created_at']
+    ordering = ['id']
+
+
+class ProductAngleImageViewSet(BaseProductRelatedViewSet):
+    """ViewSet CRUD para imágenes por ángulo de productos (/api/product-angle-images/)."""
+
+    serializer_class = ProductAngleImageDetailSerializer
+    filterset_fields = ['product', 'angle']
+    search_fields = ['angle', 'product__product_name']
+    ordering_fields = ['id', 'angle', 'created_at']
+    ordering = ['id']
+
+
+class ProductReviewViewSet(BaseProductRelatedViewSet):
+    """
+    ViewSet CRUD para reseñas de productos (/api/product-reviews/).
+    Clasifica el sentimiento automáticamente y recalcula el ranking del producto.
+    """
+
+    serializer_class = ProductReviewDetailSerializer
+    filterset_fields = ['product', 'sentiment_label']
+    search_fields = ['comment', 'product__product_name']
+    ordering_fields = ['id', 'sentiment_confidence', 'created_at']
+    ordering = ['-created_at', '-id']
+
+    def _save_and_score_review(self, serializer, comment_text):
+        sentiment_result = classify_comment(comment_text)
+        review = serializer.save(
+            sentiment_label=sentiment_result['label'],
+            sentiment_confidence=sentiment_result['score'],
+        )
+        recalculate_product_metrics(review.product_id)
+
+    def perform_create(self, serializer):
+        self._save_and_score_review(serializer, serializer.validated_data['comment'])
+
+    def perform_update(self, serializer):
+        comment_text = serializer.validated_data.get('comment', serializer.instance.comment)
+        self._save_and_score_review(serializer, comment_text)
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        product_id = instance.product_id
+        response = super().destroy(request, *args, **kwargs)
+        if response.status_code in (status.HTTP_200_OK, status.HTTP_204_NO_CONTENT):
+            recalculate_product_metrics(product_id)
+        return response
+
+
+class ProductViewLogViewSet(BaseProductRelatedViewSet):
+    """
+    ViewSet de solo lectura para registros de vistas de productos (/api/product-view-logs/).
+    """
+
+    serializer_class = ProductViewLogSerializer
+    http_method_names = ['get', 'head', 'options']
+    filterset_fields = ['product', 'ip_address']
+    search_fields = ['ip_address', 'product__product_name']
+    ordering_fields = ['id', 'ip_address', 'created_at']
+    ordering = ['-id']

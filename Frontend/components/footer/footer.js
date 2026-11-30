@@ -1,37 +1,48 @@
 /**
- * footer.js - Componente modular y reutilizable de Footer
- * Comercializadora EL VECINO - Electric Neo-Tech
+ * footer.js - Componente Modular Reutilizable del Footer para Comercializadora EL VECINO
+ * Genera el pie de página oficial con enlaces de navegación, copyright y diseño Dark Neo-Tech.
  */
 
 const Footer = {
-  activePath: 'inicio',
-
   /**
-   * Monta el footer en el selector objetivo o lo agrega al final del body
-   * @param {string} selector - Selector del contenedor objetivo (default: '#footer-mount')
-   * @param {string} activePath - Ruta activa: 'inicio' | 'promociones' | 'catalogo' | 'categorias' | 'destacados' | 'tiktok' | 'contacto'
+   * Determina de forma dinámica la ruta relativa a la raíz del Frontend
+   * @returns {string} Prefijo relativo ('./', '../', etc.)
    */
-  mount(selector = '#footer-mount', activePath = 'inicio') {
-    this.activePath = activePath;
-
-    let target = document.querySelector(selector);
-    if (!target) {
-      target = document.createElement('div');
-      target.id = 'footer-mount';
-      document.body.appendChild(target);
+  getRootPrefix() {
+    const script = document.querySelector('script[src*="components/footer/footer.js"]') ||
+                   document.querySelector('script[src*="footer.js"]');
+    if (script) {
+      const srcAttr = script.getAttribute('src') || '';
+      const idx = srcAttr.indexOf('components/footer/footer.js');
+      if (idx !== -1) {
+        return srcAttr.substring(0, idx);
+      }
     }
 
-    // Calcular rutas relativas según el nivel de anidación
-    const isModule = window.location.pathname.includes('/client/modules/');
-    const rootPrefix = isModule ? '../../../' : './';
+    const path = window.location.pathname.replace(/\\/g, '/');
+    if (path.includes('/client/modules/')) {
+      return '../../../';
+    } else if (path.includes('/admin/modules/')) {
+      return '../../';
+    } else if (path.includes('/admin/') || path.includes('/client/')) {
+      return '../';
+    }
+    return './';
+  },
+
+  mount(targetSelector = '#footer-mount', activePath = 'inicio') {
+    const target = document.querySelector(targetSelector);
+    if (!target) return;
+
+    const rootPrefix = this.getRootPrefix();
     const currentYear = new Date().getFullYear();
 
     const footerHtml = `
-      <footer class="footer" id="mainFooter">
-        <div class="container footer-inner">
-          <div class="footer-top">
+      <footer class="footer-main">
+        <div class="container">
+          <div class="footer-grid">
             <div class="footer-brand">
-              <div class="brand-icon-box">
+              <div class="footer-logo-badge">
                 <span class="material-symbols-outlined text-neon-cyan">bolt</span>
               </div>
               <span class="footer-brand-title">EL VECINO</span>
@@ -40,10 +51,10 @@ const Footer = {
             <div class="footer-nav-links">
               <a href="${rootPrefix}index.html" class="${activePath === 'inicio' ? 'text-neon-cyan' : ''}">Inicio</a>
               <a href="${rootPrefix}promociones.html" class="${activePath === 'promociones' ? 'text-neon-cyan' : ''}">Promociones</a>
-              <a href="${rootPrefix}catalogo.html" class="${activePath === 'catalogo' ? 'text-neon-cyan' : ''}">Catálogo</a>
+              <a href="${rootPrefix}client/modules/product/product.html" class="${activePath === 'catalogo' || activePath === 'productos' ? 'text-neon-cyan' : ''}">Catálogo</a>
               <a href="${rootPrefix}categorias.html" class="${activePath === 'categorias' ? 'text-neon-cyan' : ''}">Categorías</a>
               <a href="${rootPrefix}destacados.html" class="${activePath === 'destacados' ? 'text-neon-cyan' : ''}">Destacados</a>
-              <a href="${rootPrefix}tiktok.html" class="${activePath === 'tiktok' ? 'text-neon-cyan' : ''}">Vídeo Catálogo</a>
+              <a href="${rootPrefix}client/modules/tiktok/tiktok.html" class="${activePath === 'tiktok' ? 'text-neon-cyan' : ''}">Vídeo Catálogo</a>
               <a href="${rootPrefix}contacto.html" class="${activePath === 'contacto' ? 'text-neon-cyan' : ''}">Contacto</a>
             </div>
           </div>

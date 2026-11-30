@@ -1,11 +1,12 @@
 /**
  * api.js - Centralized HTTP client with automatic JWT Bearer injection,
- * error handling, and transparent offline/mock fallback for development.
+ * error handling, and direct connection to the Django REST API backend.
+ * Conexión exclusiva al backend (sin datos simulados / mocks).
  */
 
 const Api = {
   get baseUrl() {
-    return window.CONFIG?.API_BASE_URL || '/api/v1';
+    return window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api';
   },
 
   getToken() {
@@ -104,8 +105,9 @@ const Api = {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ message: response.statusText }));
-        const err = new Error(errorData.message || `Error del servidor: ${response.status}`);
+        const err = new Error(errorData.detail || errorData.message || errorData.error || `Error del servidor: ${response.status}`);
         err.status = response.status;
+        err.data = errorData;
         throw err;
       }
 
@@ -119,8 +121,8 @@ const Api = {
       if (networkError.isAuthError || networkError.isForbidden) {
         throw networkError;
       }
-      console.warn(`[Api] Conexión con servidor ("${url}") no disponible. Activando fallback local:`, networkError.message);
-      return this.mockFallback(endpoint, config, networkError);
+      console.error(`[Api] Error de conexión con el backend ("${url}"):`, networkError.message);
+      throw networkError;
     }
   },
 
@@ -146,19 +148,47 @@ const Api = {
   },
 
   /**
-   * Normalizador universal de productos para asegurar compatibilidad backend Django <-> componentes UI
+   * Helper para extraer metadatos de paginación estándar de DRF (StandardResultsSetPagination)
+   */
+  extractPagination(response, fallbackPage = 1, fallbackPageSize = 12) {
+    const results = this.extractResults(response);
+    return {
+      total_items: Number(response?.total_items ?? response?.count ?? results.length),
+      total_pages: Math.max(1, Number(response?.total_pages ?? 1)),
+      current_page: Number(response?.current_page ?? fallbackPage),
+      page_size: Number(response?.page_size ?? fallbackPageSize),
+      next: response?.next || null,
+      previous: response?.previous || null,
+      results
+    };
+  },
+
+  /**
+   * Normalizador universal de productos para asegurar compatibilidad backend Django <-> componentes UI.
+   * Utiliza únicamente datos reales del backend sin enriquecimiento ni imágenes simuladas.
    */
   normalizeProduct(p) {
     if (!p) return null;
-    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace('/api', '');
+    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
     let img = p.product_image || p.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
     }
-    if (!img) img = 'https://placehold.co/400';
+    // Si tiene color_images o angle_images, usar la primera si product_image no está presente
+    if (!img && Array.isArray(p.color_images) && p.color_images.length && p.color_images[0].color_image) {
+      const cImg = p.color_images[0].color_image;
+      img = cImg.startsWith('/media/') ? `${baseMedia}${cImg}` : cImg;
+    }
+    if (!img && Array.isArray(p.angle_images) && p.angle_images.length && p.angle_images[0].angle_image) {
+      const aImg = p.angle_images[0].angle_image;
+      img = aImg.startsWith('/media/') ? `${baseMedia}${aImg}` : aImg;
+    }
+    if (!img) {
+      img = '';
+    }
 
     const priceNum = typeof p.price === 'string' ? parseFloat(p.price) : (Number(p.price) || 0);
-    const origPriceNum = p.originalPrice ? (typeof p.originalPrice === 'string' ? parseFloat(p.originalPrice) : Number(p.originalPrice)) : (priceNum ? Math.round(priceNum * 1.15) : null);
+    const origPriceNum = p.original_price ? (typeof p.original_price === 'string' ? parseFloat(p.original_price) : Number(p.original_price)) : (p.originalPrice ? Number(p.originalPrice) : null);
 
     let specs = Array.isArray(p.specs) ? p.specs : [];
     if (!specs.length && Array.isArray(p.features)) {
@@ -166,7 +196,7 @@ const Api = {
     }
 
     const firstCat = Array.isArray(p.categories_detail) && p.categories_detail.length ? p.categories_detail[0] : null;
-    const catName = firstCat?.category_name || p.categoryName || p.category || 'Equipo';
+    const catName = firstCat?.category_name || p.categoryName || p.category || 'General';
     const catId = firstCat?.id || (Array.isArray(p.categories) && p.categories[0]) || p.category || '';
 
     return {
@@ -178,34 +208,49 @@ const Api = {
       originalPrice: origPriceNum,
       image: img,
       product_image: img,
+      icon: p.icon || 'inventory_2',
       category: catId,
       categoryName: catName,
-      subcategory: (Array.isArray(p.sub_categories) && p.sub_categories.length ? (typeof p.sub_categories[0] === 'object' ? p.sub_categories[0].sub_category_name : p.sub_categories[0]) : (p.subcategory || p.sub_category || '')),
+      categories_detail: p.categories_detail || (firstCat ? [firstCat] : []),
       brand: p.brand || '',
+      capacity: p.capacity || '',
+      voltage: p.voltage || '',
+      height_cm: p.height_cm,
+      width_cm: p.width_cm,
+      depth_cm: p.depth_cm,
+      security: p.security || '',
+      weight: p.weight,
+      weight_type: p.weight_type || '',
       specs: specs,
+      features: p.features || [],
+      color_images: p.color_images || [],
+      angle_images: p.angle_images || [],
       badge: p.badge || (p.is_feature_product ? 'LÍNEA DESTACADA' : ''),
-      featured: p.is_feature_product ?? p.featured ?? false,
-      is_feature_product: p.is_feature_product ?? p.featured ?? false,
+      featured: Boolean(p.is_feature_product ?? p.featured),
+      is_feature_product: Boolean(p.is_feature_product ?? p.featured),
       inStock: p.inStock ?? true,
       clicks: p.total_views ?? p.clicks ?? 0,
       total_views: p.total_views ?? p.clicks ?? 0,
       description: p.description || p.summary || '',
       summary: p.summary || p.description || '',
-      warranty: p.warranty || 'Garantía Oficial Directa'
+      warranty: p.warranty || ''
     };
   },
 
   /**
-   * Normalizador universal de categorías
+   * Normalizador universal de categorías.
+   * Utiliza únicamente datos del backend sin imágenes externas mockeadas.
    */
   normalizeCategory(c) {
     if (!c) return null;
-    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace('/api', '');
+    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
     let img = c.category_image || c.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
     }
-    if (!img) img = 'https://placehold.co/400';
+    if (!img) {
+      img = '';
+    }
 
     return {
       ...c,
@@ -217,39 +262,206 @@ const Api = {
       image: img,
       category_image: img,
       icon: c.icon || 'inventory_2',
-      count: c.count || c.products_count || '10+'
+      count: c.count || c.products_count || ''
     };
   },
 
   /**
-   * Normalizador universal de promociones
+   * Normalizador universal de promociones y combos.
+   * Utiliza únicamente imágenes y datos provistos por los modelos de Django.
    */
   normalizePromotion(pr) {
     if (!pr) return null;
-    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace('/api', '');
+    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
     let img = pr.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
     }
-    if (!img) img = 'https://placehold.co/400';
+
+    const isDiscount = Boolean(pr.discounted_type || Array.isArray(pr.promotion_products));
+
+    if (isDiscount) {
+      // CASO: PROMOCIÓN CON DESCUENTO / REBAJA DE PRODUCTO INDIVIDUAL
+      const promoProducts = Array.isArray(pr.promotion_products) ? pr.promotion_products : [];
+      const firstProd = promoProducts.length > 0 ? promoProducts[0] : null;
+
+      let prodImg = firstProd?.product_image || '';
+      if (prodImg && prodImg.startsWith('/media/')) prodImg = `${baseMedia}${prodImg}`;
+
+      if (!img && prodImg) {
+        img = prodImg;
+      }
+      if (!img) {
+        img = '';
+      }
+
+      const originalPrice = firstProd ? Number(firstProd.original_price) : 0;
+      const promotionalPrice = firstProd ? Number(firstProd.promotional_price) : 0;
+      const saving = originalPrice > promotionalPrice ? (originalPrice - promotionalPrice) : 0;
+
+      let badgeText = 'REBAJA';
+      if (pr.discounted_type === 'percentage') {
+        badgeText = `${parseFloat(pr.discounted_value)}% DESCUENTO`;
+      } else if (pr.discounted_type === 'fixed') {
+        badgeText = 'DESCUENTO DIRECTO';
+      }
+
+      const items = promoProducts.map(pp => {
+        let ppImg = pp.product_image || '';
+        if (ppImg && ppImg.startsWith('/media/')) ppImg = `${baseMedia}${ppImg}`;
+        return {
+          id: pp.product,
+          name: pp.product_name || 'Producto con Rebaja',
+          price: pp.promotional_price || 0,
+          originalPrice: pp.original_price || 0,
+          quantity: 1,
+          image: ppImg || img || '',
+          icon: 'local_offer'
+        };
+      });
+
+      return {
+        ...pr,
+        id: `discount-${pr.id}`,
+        rawId: pr.id,
+        type: 'discount',
+        isCombo: false,
+        title: pr.name || 'Rebaja Especial',
+        name: pr.name || 'Rebaja Especial',
+        productName: firstProd?.product_name || pr.name,
+        description: pr.description || '',
+        tagline: pr.description || '',
+        promoPrice: promotionalPrice,
+        price: promotionalPrice,
+        originalPrice: originalPrice,
+        saving: saving,
+        items: items,
+        badge: badgeText,
+        badgeColor: 'neon-cyan',
+        sku: firstProd?.product ? `PRD-00${firstProd.product}` : `DCT-${pr.id}`,
+        stockNote: 'REBAJA APLICADA EN BODEGA',
+        image: img,
+        icon: pr.icon || 'percent'
+      };
+    }
+
+    // CASO: COMBO (GRUPO DE PRODUCTOS)
+    const items = Array.isArray(pr.combo_products) ? pr.combo_products.map(cp => {
+      let cpImg = cp.product_image || '';
+      if (cpImg && cpImg.startsWith('/media/')) cpImg = `${baseMedia}${cpImg}`;
+      return {
+        id: cp.product,
+        name: cp.product_name || 'Equipo del Combo',
+        price: cp.product_price || 0,
+        quantity: cp.quantity || 1,
+        image: cpImg || '',
+        icon: 'package_2'
+      };
+    }) : (Array.isArray(pr.items) ? pr.items : []);
+
+    if (!img) {
+      const itemWithImg = items.find(i => i.image);
+      if (itemWithImg) {
+        img = itemWithImg.image;
+      } else {
+        img = '';
+      }
+    }
+
+    // Si algún item no tiene imagen directa, asignarle la imagen del combo si existe
+    items.forEach(i => {
+      if (!i.image) i.image = img || '';
+    });
 
     const promoPrice = typeof pr.price === 'string' ? parseFloat(pr.price) : (Number(pr.promoPrice || pr.price) || 0);
-    const origPrice = pr.original_total_price ? parseFloat(pr.original_total_price) : (pr.originalPrice ? parseFloat(pr.originalPrice) : Math.round(promoPrice * 1.2));
+    const origPrice = pr.original_total_price ? parseFloat(pr.original_total_price) : (pr.originalPrice ? parseFloat(pr.originalPrice) : 0);
     const saving = pr.savings ? parseFloat(pr.savings) : (pr.saving ? parseFloat(pr.saving) : Math.max(0, origPrice - promoPrice));
 
     return {
       ...pr,
-      id: pr.id,
-      title: pr.name || pr.title || 'Combo Especial',
+      id: `combo-${pr.id}`,
+      rawId: pr.id,
+      type: 'combo',
+      isCombo: true,
+      title: pr.name || pr.title || 'Combo Promocional',
       name: pr.name || pr.title,
       description: pr.description || '',
       promoPrice: promoPrice,
+      price: promoPrice,
       originalPrice: origPrice,
       saving: saving,
+      items: items,
       badge: pr.badge || (pr.savings_percentage ? `${pr.savings_percentage}% AHORRO` : 'COMBO ESTRELLA'),
-      category: pr.category || 'COMBO',
-      stockNote: pr.stockNote || (pr.is_active ? 'STOCK DISPONIBLE EN BODEGA' : 'CONSULTAR VIGENCIA'),
-      image: img
+      badgeColor: pr.badgeColor || 'neon-magenta',
+      tagline: pr.description || '',
+      stockNote: pr.stockNote || 'STOCK DISPONIBLE EN BODEGA',
+      image: img,
+      icon: pr.icon || 'auto_awesome'
+    };
+  },
+
+  /**
+   * Normalizador universal de videos de TikTok provenientes del backend Django (/api/tiktok/)
+   */
+  normalizeTikTokVideo(v) {
+    if (!v) return null;
+
+    const videoId = String(v.video_id || v.id || '').trim();
+    const rawTitle = String(v.title || '').trim();
+    const description = String(v.description || '').trim();
+    const isFallbackTitle = !rawTitle || /^Video TikTok \d+$/i.test(rawTitle);
+    const displayTitle = !isFallbackTitle
+      ? rawTitle
+      : (description || 'Demostración en Video • EL VECINO');
+
+    const accountUsername = String(v.account_username || 'elvecinocom011').replace(/^@/, '');
+    const authorHandle = v.author_handle || v.author || `@${accountUsername}`;
+    const authorName =
+      v.author_name && v.author_name.toLowerCase() !== accountUsername.toLowerCase()
+        ? v.author_name
+        : 'Comercializadora EL VECINO';
+
+    const videoUrl =
+      v.video_url ||
+      (videoId ? `https://www.tiktok.com/@${accountUsername}/video/${videoId}` : 'https://www.tiktok.com/@elvecinocom011');
+    const embedUrl =
+      v.embed_url ||
+      (videoId ? `https://www.tiktok.com/embed/v2/${videoId}` : '');
+    const playerUrl = videoId
+      ? `https://www.tiktok.com/player/v1/${videoId}?autoplay=1&music_info=1&description=1`
+      : embedUrl;
+
+    return {
+      ...v,
+      id: v.id,
+      video_id: videoId,
+      account_username: accountUsername,
+      author: authorHandle,
+      author_handle: authorHandle,
+      author_name: authorName,
+      author_avatar_url: v.author_avatar_url || '',
+      title: displayTitle,
+      raw_title: rawTitle,
+      description: description,
+      video_url: videoUrl,
+      embed_url: embedUrl,
+      player_url: playerUrl,
+      thumbnail: v.thumbnail_url || v.thumbnail || '',
+      thumbnail_url: v.thumbnail_url || v.thumbnail || '',
+      dynamic_cover_url: v.dynamic_cover_url || '',
+      duration: Number(v.duration || 0),
+      views: Number(v.views_count ?? v.views ?? 0),
+      views_count: Number(v.views_count ?? v.views ?? 0),
+      likes: Number(v.likes_count ?? v.likes ?? 0),
+      likes_count: Number(v.likes_count ?? v.likes ?? 0),
+      comments: Number(v.comments_count ?? v.comments ?? 0),
+      comments_count: Number(v.comments_count ?? v.comments ?? 0),
+      shares: Number(v.shares_count ?? v.shares ?? 0),
+      shares_count: Number(v.shares_count ?? v.shares ?? 0),
+      saves_count: Number(v.saves_count ?? 0),
+      is_pinned: Boolean(v.is_pinned),
+      published_at: v.published_at || null,
+      scraped_at: v.scraped_at || null
     };
   },
 
@@ -261,131 +473,25 @@ const Api = {
     });
   },
 
-  async put(endpoint, body = {}, options = {}) {
-    return this.request(endpoint, {
-      ...options,
-      method: 'PUT',
-      body: JSON.stringify(body)
-    });
-  },
+    async put(endpoint, body = {}, options = {}) {
+  return this.request(endpoint, {
+    ...options,
+    method: 'PUT',
+    body: JSON.stringify(body)
+  });
+},
 
   async patch(endpoint, body = {}, options = {}) {
-    return this.request(endpoint, {
-      ...options,
-      method: 'PATCH',
-      body: JSON.stringify(body)
-    });
-  },
+  return this.request(endpoint, {
+    ...options,
+    method: 'PATCH',
+    body: JSON.stringify(body)
+  });
+},
 
-  async delete(endpoint, options = {}) {
-    return this.request(endpoint, { ...options, method: 'DELETE' });
-  },
-
-  /**
-   * Mock fallback inteligente para pruebas frontend offline
-   */
-  async mockFallback(endpoint, config, originalError) {
-    const cleanPath = endpoint.split('?')[0].replace('/api/v1', '');
-    const method = (config.method || 'GET').toUpperCase();
-
-    // 1. Endpoint /auth/login
-    if (cleanPath.includes('/auth/login') && method === 'POST') {
-      const payload = JSON.parse(config.body || '{}');
-      const email = payload.email || '';
-      const isAdmin = email.includes('admin');
-      const mockUser = {
-        id: isAdmin ? 'usr-admin-01' : 'usr-cli-01',
-        name: isAdmin ? 'Administrador Master' : 'Cliente Comercial',
-        email: email || 'usuario@elvecino.com',
-        role: isAdmin ? 'admin' : 'cliente'
-      };
-
-      // Generar JWT simulado válido
-      const headerB64 = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-      const payloadB64 = btoa(JSON.stringify({
-        ...mockUser,
-        iat: Math.floor(Date.now() / 1000),
-        exp: Math.floor(Date.now() / 1000) + 86400 // 24h
-      }));
-      const mockJwt = `${headerB64}.${payloadB64}.simulated_signature_el_vecino`;
-
-      return {
-        success: true,
-        token: mockJwt,
-        user: mockUser,
-        message: 'Autenticación exitosa (modo local)'
-      };
-    }
-
-    if (cleanPath.includes('/dashboard') || cleanPath.includes('/stats')) {
-      const products = window.Storage?.getProducts() || window.CONFIG?.INITIAL_PRODUCTS || [];
-      
-      return {
-        success: true,
-        data: {
-          total_productos: products.length || 18,
-          stock_critico: 3,
-          clics_whatsapp: 142,
-          valor_catalogo_usd: 1250.00,
-          tasa_cambio: 4100,
-          top_viewed: [
-            { name: 'Nevera Mabe 19 Pies', price_usd: 450.00, views: 89 },
-            { name: 'Lavadora Samsung 15kg', price_usd: 380.00, views: 64 },
-            { name: 'Televisor LG 55" 4K', price_usd: 420.00, views: 51 }
-          ]
-        }
-      };
-    }
-
-    // 2. Endpoint /products
-    if (cleanPath.includes('/products')) {
-      const products = window.Storage?.getProducts() || window.CONFIG?.INITIAL_PRODUCTS || window.PRODUCTS_DATA || [];
-
-      // Detalle de producto /products/:id
-      const idMatch = cleanPath.match(/\/products\/([^/?]+)/);
-      if (idMatch && method === 'GET') {
-        const prod = products.find(p => p.id === idMatch[1]);
-        if (prod) return { success: true, data: prod };
-      }
-
-      // Listado general
-      if (method === 'GET') {
-        return { success: true, data: products, total: products.length };
-      }
-
-      // Creación
-      if (method === 'POST') {
-        const newProd = { id: 'prod-' + Date.now(), ...JSON.parse(config.body || '{}') };
-        products.unshift(newProd);
-        window.Storage?.saveProducts(products);
-        return { success: true, data: newProd, message: 'Producto creado localmente' };
-      }
-    }
-
-    // 3. Endpoint /promociones
-    if (cleanPath.includes('/promociones')) {
-      return {
-        success: true,
-        data: window.CONFIG?.PROMOTIONS || window.COMBOS_DATA || []
-      };
-    }
-
-    // 4. Endpoint /categories
-    if (cleanPath.includes('/categories')) {
-      return {
-        success: true,
-        data: window.CONFIG?.CATEGORIES || window.CATEGORIES_DATA || []
-      };
-    }
-
-    // Default fallback
-    return {
-      success: true,
-      data: null,
-      fallback: true,
-      info: 'Respuesta simulada offline'
-    };
-  }
+  async delete (endpoint, options = {}) {
+  return this.request(endpoint, { ...options, method: 'DELETE' });
+}
 };
 
 if (typeof window !== 'undefined') {
@@ -394,7 +500,3 @@ if (typeof window !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = Api;
 }
-
-// ES Module exports para compatibilidad con import { api } o import Api
-export { Api as api, Api };
-export default Api;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300F0FF'><path d='M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.9 17.55 11 21 11 21z'/></svg>">
-  <title>Promociones &amp; Combos — EL VECINO</title>
+  <title>Promociones, Combos &amp; Rebajas — EL VECINO</title>
   
   <!-- Tipografías de Google Fonts: Outfit & Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,8 +16,10 @@
   
   <!-- Hojas de Estilos con Variables CSS y Componentes Modulares -->
   <link rel="stylesheet" href="./css/variables.css">
+  <link rel="stylesheet" href="./components/toast/toast.css">
   <link rel="stylesheet" href="./components/navbar/navbar.css">
   <link rel="stylesheet" href="./components/footer/footer.css">
+  <link rel="stylesheet" href="./components/cart-modal/cart-modal.css">
   <link rel="stylesheet" href="./css/styles.css">
 </head>
 <body>
@@ -36,10 +38,10 @@
           Edición Especial • Lotes Sellados
         </div>
         <h1 class="hero-title">
-          Temporada de <span class="text-neon-cyan">Combos</span> &amp; <span class="text-neon-magenta">Paquetes Especiales</span>
+          Temporada de <span class="text-neon-cyan">Combos</span> &amp; <span class="text-neon-magenta">Productos con Rebaja</span>
         </h1>
         <p class="hero-lead">
-          Equipamiento integral para hogar, proyectos u oficinas con accesorios bonificados, garantía oficial directa de fábrica y cotización personalizada por WhatsApp.
+          Equipamiento integral para hogar, proyectos u oficinas: paquetes consolidados y productos individuales con descuento de bodega, accesorios bonificados y cotización en tiempo real.
         </p>
       </div>
     </div>
@@ -51,26 +53,49 @@
   <section class="benefits-bar">
     <div class="container">
       <div id="benefitsContainer" class="benefits-grid">
-        <!-- Inyectado dinámicamente desde js/app.js -->
+        <!-- Inyectado dinámicamente desde promociones.js con CONFIG.benefits -->
       </div>
     </div>
   </section>
 
   <!-- ==========================================================================
-       LISTA DE COMBOS EN PROMOCIÓN (SIN PRECIOS)
+       LISTA DE PROMOCIONES EN FORMATO MATRIZ / GRID
        ========================================================================== -->
   <section class="section-padding" style="background: var(--deep-obsidian); color: var(--pure-white);">
     <div class="container">
-      <div class="section-header">
-        <span class="section-badge badge badge-neon-cyan">Ahorro de Conjunto</span>
-        <h2 class="section-title section-title-light">
-          Publicaciones de Combos Disponibles
-        </h2>
+      <div class="section-header flex flex-col md:flex-row md:items-end md:justify-between gap-md">
+        <div>
+          <span class="section-badge badge badge-neon-cyan">Oportunidades de Bodega</span>
+          <h2 class="section-title section-title-light">
+            Publicaciones de Ofertas Activas
+          </h2>
+          <p class="section-subtitle section-subtitle-light" style="margin-bottom: 0;">
+            Explora las promociones vigentes: paquetes combinados o productos unitarios con rebaja directa.
+          </p>
+        </div>
+
+        <!-- Filtros Rápidos de Promociones (Todas, Combos, Rebajas) -->
+        <div class="promotions-filter-tabs" id="promotionsFilterTabs">
+          <button type="button" class="filter-tab-btn active" data-filter="all" onclick="filterPromotions('all', this)">
+            <span>Todas las Ofertas</span>
+            <span class="tab-badge" id="tabCountAll">0</span>
+          </button>
+          <button type="button" class="filter-tab-btn tab-combos" data-filter="combos" onclick="filterPromotions('combos', this)">
+            <span class="material-symbols-outlined text-neon-magenta" style="font-size: 16px;">auto_awesome</span>
+            <span>Combos &amp; Paquetes</span>
+            <span class="tab-badge" id="tabCountCombos">0</span>
+          </button>
+          <button type="button" class="filter-tab-btn" data-filter="discounts" onclick="filterPromotions('discounts', this)">
+            <span class="material-symbols-outlined text-neon-cyan" style="font-size: 16px;">percent</span>
+            <span>Productos con Rebaja</span>
+            <span class="tab-badge" id="tabCountDiscounts">0</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Contenedor de Combos -->
-      <div id="combosContainer" class="combos-container">
-        <!-- Renderizado dinámico desde js/app.js -->
+      <!-- Contenedor Matriz / Grid de Promociones (Filas y Columnas) -->
+      <div id="combosContainer" class="combos-container layout-grid">
+        <!-- Renderizado dinámico desde promociones.js -->
       </div>
     </div>
   </section>
@@ -80,7 +105,7 @@
        ========================================================================== -->
   <div id="footer-mount"></div>
 
-  <!-- Modal y Dock Flotante -->
+  <!-- Modal Detallado de Oferta (Combo o Producto con Rebaja) -->
   <div id="productModal" class="modal-backdrop">
     <div class="modal-card">
       <button class="modal-close-btn" onclick="closeProductModal()">
@@ -90,13 +115,25 @@
     </div>
   </div>
 
+  <!-- Dock Flotante WhatsApp -->
   <div id="floatingDock" class="floating-dock"></div>
 
-  <!-- Scripts -->
+  <!-- Scripts Base & API -->
   <script src="./js/config.js"></script>
-  <script src="./js/data.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/service/auth.service.js"></script>
+  <script src="./js/service/order.service.js"></script>
+  <script src="./js/service/product.service.js"></script>
+  <script src="./client/modules/product/product.api.js"></script>
+  <script src="./components/toast/toast.js"></script>
+
+  <!-- Componentes Modulares -->
   <script src="./components/navbar/navbar.js"></script>
   <script src="./components/footer/footer.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./components/cart-modal/cart-modal.js"></script>
+
+  <!-- Controlador de la Página -->
+  <script src="./promociones.js"></script>
 </body>
 </html>

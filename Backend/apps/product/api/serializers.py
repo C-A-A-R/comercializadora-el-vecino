@@ -1,7 +1,8 @@
 from rest_framework import serializers
 from apps.product.models import (
     Category, Product, ProductFeature, SubCategory,
-    ProductColorImage, ProductAngleImage, ProductReview
+    ProductColorImage, ProductAngleImage, ProductReview,
+    ProductViewLog
 )
 
 
@@ -16,10 +17,25 @@ class CategorySerializer(serializers.ModelSerializer):
 class SubCategorySerializer(serializers.ModelSerializer):
     """Serializador para el modelo SubCategory."""
 
+    categories_detail = serializers.SerializerMethodField()
+
+    def get_categories_detail(self, obj):
+        active_categories = [c for c in obj.categories.all() if not getattr(c, 'is_deleted', False)]
+        return CategorySerializer(active_categories, many=True, context=self.context).data
+
     class Meta:
         model = SubCategory
-        fields = ['id', 'categories', 'sub_category_name', 'description', 'sub_category_image', 'created_at', 'updated_at']
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        fields = [
+            'id',
+            'categories',
+            'categories_detail',
+            'sub_category_name',
+            'description',
+            'sub_category_image',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'categories_detail', 'created_at', 'updated_at']
 
 
 class ProductFeatureSerializer(serializers.ModelSerializer):
@@ -66,6 +82,93 @@ class ProductReviewCreateSerializer(serializers.Serializer):
         max_length=2000,
         help_text='Texto del comentario/reseña sobre el producto.'
     )
+
+
+class ProductFeatureDetailSerializer(ProductFeatureSerializer):
+    """Serializador CRUD standalone para características de productos."""
+
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(is_deleted=False)
+    )
+    product_name = serializers.CharField(source='product.product_name', read_only=True)
+
+    class Meta(ProductFeatureSerializer.Meta):
+        fields = [
+            'id', 'product', 'product_name',
+            'feature_name', 'feature_value',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'product_name', 'created_at', 'updated_at']
+
+
+class ProductColorImageDetailSerializer(ProductColorImageSerializer):
+    """Serializador CRUD standalone para imágenes por color de productos."""
+
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(is_deleted=False)
+    )
+    product_name = serializers.CharField(source='product.product_name', read_only=True)
+
+    class Meta(ProductColorImageSerializer.Meta):
+        fields = [
+            'id', 'product', 'product_name',
+            'color_image', 'color_hex', 'color_name',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'product_name', 'created_at', 'updated_at']
+
+
+class ProductAngleImageDetailSerializer(ProductAngleImageSerializer):
+    """Serializador CRUD standalone para imágenes por ángulo de productos."""
+
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(is_deleted=False)
+    )
+    product_name = serializers.CharField(source='product.product_name', read_only=True)
+
+    class Meta(ProductAngleImageSerializer.Meta):
+        fields = [
+            'id', 'product', 'product_name',
+            'image', 'angle',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'product_name', 'created_at', 'updated_at']
+
+
+class ProductReviewDetailSerializer(ProductReviewSerializer):
+    """Serializador CRUD standalone para reseñas de productos."""
+
+    product = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.filter(is_deleted=False)
+    )
+    product_name = serializers.CharField(source='product.product_name', read_only=True)
+    comment = serializers.CharField(
+        min_length=3,
+        max_length=2000,
+        help_text='Texto del comentario/reseña sobre el producto.'
+    )
+
+    class Meta(ProductReviewSerializer.Meta):
+        fields = [
+            'id', 'product', 'product_name',
+            'comment', 'sentiment_label', 'sentiment_confidence',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'product_name', 'sentiment_label', 'sentiment_confidence',
+            'created_at', 'updated_at'
+        ]
+
+
+class ProductViewLogSerializer(serializers.ModelSerializer):
+    """Serializador de lectura para registros de vistas de productos."""
+
+    product_name = serializers.CharField(source='product.product_name', read_only=True)
+
+    class Meta:
+        model = ProductViewLog
+        fields = ['id', 'product', 'product_name', 'ip_address', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'product', 'product_name', 'ip_address', 'created_at', 'updated_at']
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -128,10 +231,6 @@ class ProductSerializer(serializers.ModelSerializer):
             'weight_type',
             'description',
             'is_feature_product',
-            'height_cm',
-            'depth_cm',
-            'width_cm',
-            'security',
             'price',
             'product_image',
             'product_video',

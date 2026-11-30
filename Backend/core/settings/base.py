@@ -33,6 +33,7 @@ LOCAL_APPS = [
     'apps.promotions',
     'apps.notifications',
     'apps.user',
+    'apps.tiktok',
 ]
 
 THIRD_APPS = [

@@ -10,11 +10,17 @@ from apps.promotions.models import (
 class PromotionProductSerializer(serializers.ModelSerializer):
     product_name = serializers.ReadOnlyField(source='product.product_name')
     original_price = serializers.ReadOnlyField(source='product.price')
+    product_image = serializers.SerializerMethodField()
     promotional_price = serializers.ReadOnlyField()
 
     class Meta:
         model = PromotionProduct
-        fields = ['id', 'product', 'product_name', 'original_price', 'promotional_price']
+        fields = ['id', 'product', 'product_name', 'original_price', 'product_image', 'promotional_price']
+
+    def get_product_image(self, obj):
+        if obj.product and obj.product.product_image:
+            return obj.product.product_image.url
+        return None
 
 
 class DiscountedPromotionsSerializer(serializers.ModelSerializer):
@@ -64,11 +70,17 @@ class DiscountedPromotionsSerializer(serializers.ModelSerializer):
 class ProductComboSerializer(serializers.ModelSerializer):
     product_name = serializers.ReadOnlyField(source='product.product_name')
     product_price = serializers.ReadOnlyField(source='product.price')
+    product_image = serializers.SerializerMethodField()
     subtotal = serializers.ReadOnlyField()
 
     class Meta:
         model = ProductCombo
-        fields = ['id', 'product', 'product_name', 'product_price', 'quantity', 'subtotal']
+        fields = ['id', 'product', 'product_name', 'product_price', 'product_image', 'quantity', 'subtotal']
+
+    def get_product_image(self, obj):
+        if obj.product and obj.product.product_image:
+            return obj.product.product_image.url
+        return None
 
 
 class PromotionComboSerializer(serializers.ModelSerializer):

@@ -988,6 +988,85 @@ input, select, textarea {
   right: var(--space-sm);
 }
 
+/* Matriz / Grid de Promociones (Filas y Columnas) */
+.combos-container.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-xl);
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .combos-container.layout-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-md);
+  }
+}
+
+/* Pestañas de Filtro para Promociones (Todas, Combos, Rebajas) */
+.promotions-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xl);
+}
+
+.filter-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--obsidian-surface);
+  border: 1px solid var(--border-glass);
+  color: var(--text-muted-light);
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--font-size-sm);
+  padding: 8px 16px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.filter-tab-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--pure-white);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
+.filter-tab-btn.active {
+  background: rgba(0, 240, 255, 0.12);
+  color: var(--neon-cyan);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.2);
+}
+
+.filter-tab-btn.active.tab-combos {
+  background: rgba(255, 0, 168, 0.12);
+  color: var(--neon-magenta);
+  border-color: var(--neon-magenta);
+  box-shadow: 0 0 16px rgba(255, 0, 168, 0.2);
+}
+
+.filter-tab-btn .tab-badge {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.7rem;
+  color: var(--pure-white);
+}
+
+.filter-tab-btn.active .tab-badge {
+  background: var(--neon-cyan);
+  color: var(--deep-obsidian);
+  font-weight: 800;
+}
+
+.filter-tab-btn.active.tab-combos .tab-badge {
+  background: var(--neon-magenta);
+  color: var(--pure-white);
+}
+
 /* CASO 1 Y 2: 1 O 2 PROMOCIONES (Se muestran en forma de carta de promoción una debajo de otra) */
 .combos-container.layout-stacked {
   display: flex;

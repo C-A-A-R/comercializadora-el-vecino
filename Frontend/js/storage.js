@@ -148,8 +148,6 @@ const Storage = {
     const key = window.CONFIG?.STORAGE_KEYS?.PRODUCTS_CACHE || 'el_vecino_products_cache';
     const cached = this.get(key, null);
     if (cached && Array.isArray(cached) && cached.length > 0) return cached;
-    if (typeof PRODUCTS_DATA !== 'undefined' && Array.isArray(PRODUCTS_DATA)) return PRODUCTS_DATA;
-    if (window.PRODUCTS_DATA && Array.isArray(window.PRODUCTS_DATA)) return window.PRODUCTS_DATA;
     return [];
   },
 
@@ -183,24 +181,6 @@ const Storage = {
   },
 
   // Products Cache / Persistence
-  getProducts() {
-    const key = window.CONFIG?.STORAGE_KEYS?.PRODUCTS_CACHE || 'el_vecino_products_cache';
-    const initial = window.CONFIG?.INITIAL_PRODUCTS || [];
-
-    try {
-      const cached = this.get(key, null);
-      if (Array.isArray(cached) && cached.length > 0) {
-        // Always prefer the fresh source configuration during development
-        return initial;
-      }
-    } catch (error) {
-      console.warn('[Storage] Error reading cache, falling back to initial products.', error);
-    }
-
-    this.set(key, initial);
-    return initial;
-  },
-
   saveProducts(products) {
     const key = window.CONFIG?.STORAGE_KEYS?.PRODUCTS_CACHE || 'el_vecino_products_cache';
     return this.set(key, products);

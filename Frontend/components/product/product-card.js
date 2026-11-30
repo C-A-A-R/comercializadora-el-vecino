@@ -1,6 +1,7 @@
 /**
  * product-card.js - Componente modular y reutilizable de Tarjeta de Producto
  * Comercializadora EL VECINO - Electric Neo-Tech
+ * Conectado exclusivamente al Backend Django.
  */
 
 const ProductCard = {
@@ -29,46 +30,35 @@ const ProductCard = {
     // Procesar descripción técnica del equipo
     const descriptionText = product.description || product.summary || '';
 
-    // Resolver categoría para la etiqueta flotante de la imagen
+    // Resolver categoría
     let categoryName = product.categoryName;
-    if (!categoryName || categoryName === product.category) {
-      if (window.CATEGORIES_DATA && Array.isArray(window.CATEGORIES_DATA)) {
-        const foundCat = window.CATEGORIES_DATA.find(c =>
-          String(c.id).toLowerCase() === String(product.category).toLowerCase() ||
-          String(c.name).toLowerCase() === String(product.category).toLowerCase()
-        );
-        if (foundCat) categoryName = foundCat.name;
-      }
-    }
     if (!categoryName && product.categories_detail && Array.isArray(product.categories_detail) && product.categories_detail.length) {
       categoryName = product.categories_detail[0].category_name;
     }
     categoryName = categoryName || product.category || 'General';
 
-    // Resolver subcategoría para la etiqueta interna del cuerpo de la tarjeta
-    let subcategoryName = product.subcategory || product.sub_category || product.subcategoryName || '';
-    if (typeof subcategoryName === 'string' && window.SUBCATEGORIES_DATA && Array.isArray(window.SUBCATEGORIES_DATA)) {
-      const foundSub = window.SUBCATEGORIES_DATA.find(s =>
-        String(s.id).toLowerCase() === String(subcategoryName).toLowerCase() ||
-        String(s.name).toLowerCase() === String(subcategoryName).toLowerCase()
-      );
-      if (foundSub) subcategoryName = foundSub.name;
-    }
-    if (!subcategoryName && Array.isArray(product.sub_categories) && product.sub_categories.length) {
-      const firstSub = product.sub_categories[0];
-      subcategoryName = typeof firstSub === 'object' ? (firstSub.sub_category_name || firstSub.name) : firstSub;
-    }
-    if (!subcategoryName) {
-      subcategoryName = product.brand || categoryName || 'Línea de Equipo';
-    }
+    // Resolver subcategoría o marca
+    let subcategoryName = product.subcategory || product.sub_category || product.brand || categoryName || 'Línea de Bodega';
 
-    const badgeColorClass = product.badgeColor ? `badge-${product.badgeColor}` : 'badge-neon-cyan';
+    const badgeColorClass = product.badgeColor ? `badge-${product.badgeColor}` : (product.is_feature_product ? 'badge-neon-magenta' : 'badge-neon-cyan');
+    const badgeText = product.badge || (product.is_feature_product ? 'DESTACADO' : categoryName);
 
     return `
       <article class="product-card" data-product-id="${product.id}">
-        <div class="product-card-img-box" onclick="ProductCard.openDetail('${product.id}', '${detailUrl}')" style="cursor: pointer;" title="Ver ficha técnica de ${product.name}">
-          <span class="product-card-badge ${badgeColorClass}" title="${categoryName}">${categoryName}</span>
-          <img class="product-card-img" src="${product.image || 'https://placehold.co/400x300?text=EL+VECINO'}" alt="${product.name}" loading="lazy">
+        <div class="product-card-img-box" onclick="ProductCard.openDetail('${product.id}', '${detailUrl}')" style="cursor: pointer; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6); position: relative;" title="Ver ficha técnica de ${product.name}">
+          <span class="product-card-badge ${badgeColorClass}" title="${badgeText}">${badgeText}</span>
+          ${product.image ? `
+            <img class="product-card-img" src="${product.image}" alt="${product.name}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+            <div class="no-img-placeholder" style="display: none; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
+              <span class="material-symbols-outlined" style="font-size: 52px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${product.icon || 'inventory_2'}</span>
+              <span style="font-size: 11px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen</span>
+            </div>
+          ` : `
+            <div class="no-img-placeholder" style="display: flex; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
+              <span class="material-symbols-outlined" style="font-size: 52px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${product.icon || 'inventory_2'}</span>
+              <span style="font-size: 11px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen</span>
+            </div>
+          `}
           <button class="product-card-quick-view" type="button" title="Vista Rápida" onclick="event.stopPropagation(); ProductCard.quickView('${product.id}')">
             <span class="material-symbols-outlined text-[18px]">visibility</span>
           </button>
@@ -137,15 +127,15 @@ const ProductCard = {
    */
   async addToQuote(productId) {
     let product = null;
-    if (window.ProductService?.getById) {
+    if (window.ProductApi?.getProductById) {
       try {
-        product = await window.ProductService.getById(productId);
+        product = await window.ProductApi.getProductById(productId);
       } catch (e) {
-        console.warn('[ProductCard] Error obteniendo producto por ID:', e);
+        console.warn('[ProductCard] Error obteniendo producto por ID del backend:', e);
       }
     }
-    if (!product) {
-      const all = window.Storage?.getProducts ? window.Storage.getProducts() : (window.PRODUCTS_DATA || []);
+    if (!product && window.Storage?.getProducts) {
+      const all = window.Storage.getProducts();
       product = all.find(p => String(p.id) === String(productId));
     }
 
@@ -164,7 +154,7 @@ const ProductCard = {
       console.warn(`[ProductCard] Producto ${productId} no encontrado.`);
     }
 
-    // Desplegar la caja lateral por el lado derecho mostrando los productos del carrito
+    // Desplegar la caja lateral mostrando los productos del carrito
     if (window.CartModal && typeof window.CartModal.open === 'function') {
       window.CartModal.open();
     } else if (window.Navbar?.openCart) {
