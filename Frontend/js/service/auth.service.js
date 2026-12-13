@@ -1,6 +1,7 @@
 /**
  * auth.service.js - Authentication service managing JWT tokens, session lifecycle, and role authorization.
  */
+import { api } from "../api.js";
 
 const AuthService = {
   /**
@@ -30,7 +31,7 @@ const AuthService = {
    * Checks if a valid, unexpired token exists
    */
   isAuthenticated() {
-    const token = window.Storage?.getToken() || window.Api?.getToken();
+    const token = api.getToken();
     if (!token) return false;
 
     const payload = this.parseJwt(token);
@@ -81,7 +82,7 @@ const AuthService = {
         password
       };
 
-      const response = await window.Api.post('/auth/login', payload);
+      const response = await api.post('/auth/login', payload);
 
       if (response && (response.token || response.access)) {
         const token = response.token || response.access;
@@ -135,7 +136,7 @@ const AuthService = {
    */
   async register(userData) {
     try {
-      const response = await window.Api.post('/auth/register', userData);
+      const response = await api.post('/auth/register', userData);
       if (response && response.token) {
         window.Storage.setToken(response.token);
         if (response.user) window.Storage.setUser(response.user);

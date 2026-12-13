@@ -60,54 +60,54 @@ class CategoryViewSet(BaseViewSet):
 class SubCategoryViewSet(BaseViewSet):
     """
     ViewSet para la gestión CRUD de Subcategorías.
-    Soporta paginación, filtrado por categoría (?category= / ?categories=),
+    Cada subcategoría pertenece a una única categoría (ForeignKey).
+    Soporta paginación, filtrado por categoría (?category= / ?cat=),
     búsqueda por nombre/descripción/categoría, ordenamiento y borrado lógico.
     """
     serializer_class = SubCategorySerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ['categories']
-    search_fields = ['sub_category_name', 'description', 'categories__category_name']
+    filterset_fields = ['category']
+    search_fields = ['sub_category_name', 'description', 'category__category_name']
     ordering_fields = ['id', 'sub_category_name', 'created_at']
     ordering = ['sub_category_name']
 
     def get_queryset(self):
-        queryset = SubCategory.objects.filter(is_deleted=False).prefetch_related(
-            Prefetch('categories', queryset=Category.objects.filter(is_deleted=False))
-        )
+        queryset = SubCategory.objects.filter(
+            is_deleted=False,
+            category__is_deleted=False,
+        ).select_related('category')
         if getattr(self, 'swagger_fake_view', False) or not self.request:
             return queryset
 
         cat_param = self.request.query_params.get('category') or self.request.query_params.get('cat')
-        if cat_param and cat_param.lower() != 'all':
-            queryset = queryset.filter(categories__id=cat_param)
+        if cat_param and str(cat_param).strip().lower() not in ('', 'all', 'todas'):
+            cat_str = str(cat_param).strip()
+            if cat_str.isdigit():
+                queryset = queryset.filter(category_id=int(cat_str))
+            else:
+                queryset = queryset.filter(category__category_name__iexact=cat_str)
 
-        return queryset.distinct()
+        return queryset
 
     def create(self, request, *args, **kwargs):
-        raw_cats = None
-        if 'categories' in request.data:
-            raw_cats = (
-                request.data.getlist('categories')
-                if hasattr(request.data, 'getlist')
-                else request.data.get('categories')
-            )
+        serializer = self.get_serializer(data=request.data)
+        if not serializer.is_valid():
+            sub_name = (request.data.get('sub_category_name') or '').strip()
+            if sub_name:
+                soft_deleted = SubCategory.all_objects.filter(
+                    sub_category_name=sub_name,
+                    is_deleted=True,
+                ).first()
+                if soft_deleted:
+                    restore_serializer = self.get_serializer(soft_deleted, data=request.data)
+                    restore_serializer.is_valid(raise_exception=True)
+                    instance = restore_serializer.save(is_deleted=False, deleted_at=None)
+                    return Response(self.get_serializer(instance).data, status=status.HTTP_201_CREATED)
+            serializer.is_valid(raise_exception=True)
 
-        response = super().create(request, *args, **kwargs)
-
-        if response.status_code == status.HTTP_201_CREATED and isinstance(raw_cats, list):
-            subcat_id = response.data.get('id')
-            if subcat_id:
-                parsed_ids = [int(x) for x in raw_cats if str(x).isdigit()]
-                subcat = SubCategory.objects.filter(pk=subcat_id).first()
-                if subcat and set(subcat.categories.values_list('id', flat=True)) != set(parsed_ids):
-                    valid_cats = Category.objects.filter(id__in=parsed_ids, is_deleted=False)
-                    subcat.categories.set(valid_cats)
-                    response.data = self.get_serializer(subcat).data
-
-        return response
-
-
-
+        self.perform_create(serializer)
+        headers = self.get_success_headers(serializer.data)
+        return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
 
 class FeaturedProductsAPIView(generics.ListAPIView):
@@ -119,12 +119,12 @@ class FeaturedProductsAPIView(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['product_name', 'description', 'brand']
+    search_fields = ['product_name', 'description', 'brand', 'sub_categories__sub_category_name']
     ordering_fields = ['id', 'product_name', 'price', 'created_at']
 
     def get_queryset(self):
         return Product.objects.filter(is_deleted=False, is_feature_product=True).prefetch_related(
-            'categories',
+            Prefetch('sub_categories', queryset=SubCategory.objects.filter(is_deleted=False).select_related('category')),
             Prefetch('features', queryset=ProductFeature.objects.filter(is_deleted=False)),
             Prefetch('color_images', queryset=ProductColorImage.objects.filter(is_deleted=False)),
             Prefetch('angle_images', queryset=ProductAngleImage.objects.filter(is_deleted=False))
@@ -136,7 +136,8 @@ class ExportCatalogPDFAPIView(APIView):
     APIView independiente para generar y descargar el catálogo de productos en PDF.
     
     Acepta parámetros GET opcionales para filtrar el catálogo:
-    - category / cat: ID de categoría
+    - category / cat: ID o nombre de categoría (a través de sub_categories__category)
+    - sub_category / subcat: ID o nombre de subcategoría
     - min_price: Precio mínimo (>=)
     - max_price: Precio máximo (<=)
     - min_score: Score de ranking mínimo (>=)
@@ -149,15 +150,27 @@ class ExportCatalogPDFAPIView(APIView):
 
     def get(self, request, *args, **kwargs):
         queryset = Product.objects.filter(is_deleted=False).prefetch_related(
-            'categories',
+            Prefetch('sub_categories', queryset=SubCategory.objects.filter(is_deleted=False).select_related('category')),
             Prefetch('color_images', queryset=ProductColorImage.objects.filter(is_deleted=False)),
             Prefetch('angle_images', queryset=ProductAngleImage.objects.filter(is_deleted=False))
         )
 
-        # 1. Filtro de categoría
+        # 1. Filtro de categoría (derivado de sub_categories -> category) y subcategoría
         cat_param = request.query_params.get('category') or request.query_params.get('cat')
-        if cat_param and cat_param.lower() != 'all':
-            queryset = queryset.filter(categories__id=cat_param)
+        if cat_param and str(cat_param).strip().lower() not in ('', 'all', 'todas'):
+            cat_str = str(cat_param).strip()
+            if cat_str.isdigit():
+                queryset = queryset.filter(sub_categories__category_id=int(cat_str), sub_categories__is_deleted=False)
+            else:
+                queryset = queryset.filter(sub_categories__category__category_name__iexact=cat_str, sub_categories__is_deleted=False)
+
+        sub_cat_param = request.query_params.get('sub_category') or request.query_params.get('subcat')
+        if sub_cat_param and str(sub_cat_param).strip().lower() not in ('', 'all', 'todas'):
+            sub_str = str(sub_cat_param).strip()
+            if sub_str.isdigit():
+                queryset = queryset.filter(sub_categories__id=int(sub_str), sub_categories__is_deleted=False)
+            else:
+                queryset = queryset.filter(sub_categories__sub_category_name__iexact=sub_str, sub_categories__is_deleted=False)
 
         # 2. Filtros de precio
         min_price = request.query_params.get('min_price')
@@ -232,6 +245,7 @@ class ExportCatalogPDFAPIView(APIView):
 class ProductViewSet(BaseViewSet):
     """
     ViewSet para la gestión CRUD de Productos.
+    - Requiere subcategoría al registrar; la categoría se obtiene mediante sub_categories__category.
     - Soporta filtrado por categoría, subcategoría, destacado, marca, voltaje.
     - Soporta búsqueda por texto en nombre, descripción, marca, capacidad, voltaje, peso y relaciones.
     - Soporta ordenamiento por precio, fecha, nombre, marca, ranking_score y total_views.
@@ -239,7 +253,7 @@ class ProductViewSet(BaseViewSet):
     """
     serializer_class = ProductSerializer
     permission_classes = [permissions.AllowAny]
-    filterset_fields = ['categories', 'sub_categories', 'is_feature_product', 'brand', 'voltage']
+    filterset_fields = ['sub_categories', 'is_feature_product', 'brand', 'voltage']
     search_fields = [
         'product_name',
         'description',
@@ -247,8 +261,8 @@ class ProductViewSet(BaseViewSet):
         'capacity',
         'voltage',
         'weight_type',
-        'categories__category_name',
         'sub_categories__sub_category_name',
+        'sub_categories__category__category_name',
     ]
     ordering_fields = [
         'id', 'product_name', 'price', 'created_at', 'brand',
@@ -269,13 +283,56 @@ class ProductViewSet(BaseViewSet):
         context['top_5_product_ids'] = set(top_5_ids)
         return context
 
+    def _parse_category_filter(self, params):
+        cat_param = params.get('category') or params.get('cat') or params.get('categories')
+        if cat_param and str(cat_param).strip().lower() not in ('', 'all', 'todas'):
+            return str(cat_param).strip()
+        return None
+
+    def _parse_subcategory_filter(self, params):
+        sub_param = params.get('sub_category') or params.get('subcat')
+        if sub_param and str(sub_param).strip().lower() not in ('', 'all', 'todas'):
+            return str(sub_param).strip()
+        return None
+
+    def _filter_products_by_taxonomy(self, queryset, params):
+        cat_param = self._parse_category_filter(params)
+        if cat_param:
+            if cat_param.isdigit():
+                queryset = queryset.filter(
+                    sub_categories__category_id=int(cat_param),
+                    sub_categories__is_deleted=False,
+                )
+            else:
+                queryset = queryset.filter(
+                    sub_categories__category__category_name__iexact=cat_param,
+                    sub_categories__is_deleted=False,
+                )
+
+        sub_cat_param = self._parse_subcategory_filter(params)
+        if sub_cat_param:
+            if sub_cat_param.isdigit():
+                queryset = queryset.filter(
+                    sub_categories__id=int(sub_cat_param),
+                    sub_categories__is_deleted=False,
+                )
+            else:
+                queryset = queryset.filter(
+                    sub_categories__sub_category_name__iexact=sub_cat_param,
+                    sub_categories__is_deleted=False,
+                )
+
+        return queryset
+
     def get_queryset(self):
         queryset = Product.objects.filter(is_deleted=False).annotate(
             negative_reviews_count=Count('reviews', filter=Q(reviews__sentiment_label='negative', reviews__is_deleted=False), distinct=True),
             positive_reviews_count=Count('reviews', filter=Q(reviews__sentiment_label='positive', reviews__is_deleted=False), distinct=True)
         ).prefetch_related(
-            'categories',
-            'sub_categories',
+            Prefetch(
+                'sub_categories',
+                queryset=SubCategory.objects.filter(is_deleted=False).select_related('category')
+            ),
             Prefetch('features', queryset=ProductFeature.objects.filter(is_deleted=False)),
             Prefetch('color_images', queryset=ProductColorImage.objects.filter(is_deleted=False)),
             Prefetch('angle_images', queryset=ProductAngleImage.objects.filter(is_deleted=False))
@@ -284,15 +341,94 @@ class ProductViewSet(BaseViewSet):
         if getattr(self, 'swagger_fake_view', False) or not self.request:
             return queryset.distinct()
 
-        cat_param = self.request.query_params.get('category') or self.request.query_params.get('cat')
-        if cat_param and cat_param.lower() != 'all':
-            queryset = queryset.filter(categories__id=cat_param)
-
-        sub_cat_param = self.request.query_params.get('sub_category') or self.request.query_params.get('subcat')
-        if sub_cat_param and sub_cat_param.lower() != 'all':
-            queryset = queryset.filter(sub_categories__id=sub_cat_param)
-
+        queryset = self._filter_products_by_taxonomy(queryset, self.request.query_params)
         return queryset.distinct()
+
+    @action(detail=False, methods=['get'], url_path='filters-metadata')
+    def filters_metadata(self, request, *args, **kwargs):
+        """
+        Retorna metadatos completos del catálogo (total global, categorías,
+        subcategorías y marcas con conteos reales calculados a través de SubCategory -> Category).
+        """
+        base_products = Product.objects.filter(is_deleted=False)
+        total_products = base_products.count()
+
+        cat_param = self._parse_category_filter(request.query_params)
+
+        categories_qs = Category.objects.filter(is_deleted=False).annotate(
+            products_count=Count(
+                'sub_categories__products',
+                filter=Q(sub_categories__is_deleted=False, sub_categories__products__is_deleted=False),
+                distinct=True,
+            )
+        ).order_by('category_name')
+
+        categories_data = [
+            {
+                'id': cat.id,
+                'category_name': cat.category_name,
+                'name': cat.category_name,
+                'description': cat.description or '',
+                'category_image': cat.category_image.url if cat.category_image else '',
+                'products_count': cat.products_count,
+            }
+            for cat in categories_qs
+        ]
+
+        subcategories_qs = SubCategory.objects.filter(
+            is_deleted=False,
+            category__is_deleted=False,
+        ).select_related('category')
+
+        if cat_param:
+            if cat_param.isdigit():
+                subcategories_qs = subcategories_qs.filter(category_id=int(cat_param))
+            else:
+                subcategories_qs = subcategories_qs.filter(category__category_name__iexact=cat_param)
+
+        subcategories_qs = subcategories_qs.annotate(
+            products_count=Count('products', filter=Q(products__is_deleted=False), distinct=True)
+        ).order_by('sub_category_name')
+
+        subcategories_data = [
+            {
+                'id': sub.id,
+                'sub_category_name': sub.sub_category_name,
+                'name': sub.sub_category_name,
+                'category': sub.category_id,
+                'category_name': sub.category.category_name if sub.category_id else '',
+                'categories': [sub.category_id] if sub.category_id else [],
+                'products_count': sub.products_count,
+            }
+            for sub in subcategories_qs
+        ]
+
+        scoped_products = self._filter_products_by_taxonomy(base_products, request.query_params)
+        brands_qs = (
+            scoped_products
+            .exclude(brand__isnull=True)
+            .exclude(brand__exact='')
+            .values('brand')
+            .annotate(products_count=Count('id', distinct=True))
+            .order_by('brand')
+        )
+        brands_data = [
+            {
+                'name': item['brand'].strip(),
+                'value': item['brand'],
+                'products_count': item['products_count'],
+            }
+            for item in brands_qs
+            if item['brand'] and item['brand'].strip()
+        ]
+
+        return Response({
+            'total_products': total_products,
+            'filtered_products_count': scoped_products.distinct().count(),
+            'categories': categories_data,
+            'subcategories': subcategories_data,
+            'brands': brands_data,
+        }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='featured')
     def featured(self, request, *args, **kwargs):

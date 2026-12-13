@@ -43,7 +43,6 @@ const CONFIG = {
 
   ROLES: {
     ADMIN: 'admin',
-    ADVISOR: 'asesor',
     CLIENT: 'cliente'
   },
 

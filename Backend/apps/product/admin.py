@@ -3,8 +3,14 @@ from apps.base.admin import BaseAdmin, BaseTabularInline
 from apps.product.models import (
     Category, Product, ProductFeature,
     ProductColorImage, ProductAngleImage,
-    ProductReview, ProductViewLog
+    ProductReview, ProductViewLog, SubCategory
 )
+
+
+class SubCategoryInline(BaseTabularInline):
+    model = SubCategory
+    extra = 1
+    fields = ('sub_category_name', 'description', 'sub_category_image')
 
 
 class ProductFeatureInline(BaseTabularInline):
@@ -36,6 +42,7 @@ class ProductReviewInline(BaseTabularInline):
 class CategoryAdmin(BaseAdmin):
     """Configuración del panel de administración para el modelo Category."""
 
+    inlines = [SubCategoryInline]
     list_display = (
         'category_name',
         'description',
@@ -46,6 +53,30 @@ class CategoryAdmin(BaseAdmin):
     search_fields = ('category_name', 'description')
     list_filter = ('created_at',)
     ordering = ('id',)
+
+
+@admin.register(SubCategory)
+class SubCategoryAdmin(BaseAdmin):
+    """Configuración del panel de administración para el modelo SubCategory."""
+
+    list_display = (
+        'sub_category_name',
+        'category',
+        'sub_category_image',
+        'created_at',
+        'updated_at'
+    )
+    search_fields = ('sub_category_name', 'description', 'category__category_name')
+    list_filter = ('category', 'created_at')
+    ordering = ('category__category_name', 'sub_category_name')
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('category')
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == 'category':
+            kwargs['queryset'] = Category.objects.filter(is_deleted=False)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 @admin.register(Product)
@@ -59,6 +90,7 @@ class ProductAdmin(BaseAdmin):
         'capacity',
         'voltage',
         'weight',
+        'get_categories',
         'get_sub_categories',
         'price',
         'is_feature_product',
@@ -68,18 +100,43 @@ class ProductAdmin(BaseAdmin):
         'created_at'
     )
     list_editable = ('is_feature_product',)
-    search_fields = ('product_name', 'brand', 'capacity', 'voltage', 'description', 'security')
-    list_filter = ('is_feature_product', 'brand', 'sub_categories', 'created_at')
+    search_fields = (
+        'product_name',
+        'brand',
+        'capacity',
+        'voltage',
+        'description',
+        'sub_categories__sub_category_name',
+        'sub_categories__category__category_name',
+    )
+    list_filter = ('is_feature_product', 'brand', 'sub_categories', 'sub_categories__category', 'created_at')
     ordering = ('id',)
     filter_horizontal = ('sub_categories',)
     readonly_fields = ('total_views', 'sentiment_score', 'ranking_score')
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related('sub_categories__category')
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name == 'sub_categories':
+            kwargs['queryset'] = SubCategory.objects.filter(
+                is_deleted=False,
+                category__is_deleted=False,
+            ).select_related('category')
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
     def get_sub_categories(self, obj):
-        return ", ".join([c.sub_category_name for c in obj.sub_categories.all()])
+        names = [s.sub_category_name for s in obj.sub_categories.all() if not s.is_deleted]
+        return ", ".join(names) or '-'
     get_sub_categories.short_description = 'Sub Categorías'
-    
+
     def get_categories(self, obj):
-        return obj.sub_categories.first().category.category_name
+        cat_names = list(dict.fromkeys(
+            s.category.category_name
+            for s in obj.sub_categories.all()
+            if not s.is_deleted and s.category_id and not s.category.is_deleted
+        ))
+        return ", ".join(cat_names) or '-'
     get_categories.short_description = 'Categorías'
 
 

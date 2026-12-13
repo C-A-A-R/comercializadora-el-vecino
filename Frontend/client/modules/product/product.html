@@ -72,9 +72,18 @@
             <input
               type="text"
               id="catalogSearchInput"
-              class="w-full h-11 pl-10 pr-4 bg-white rounded-xl border border-slate-border text-sm outline-none focus:border-electric-blue focus:ring-2 focus:ring-blue-100 transition-all"
-              placeholder="Busca productos"
+              class="w-full h-11 pl-10 pr-10 bg-white rounded-xl border border-slate-border text-sm outline-none focus:border-electric-blue focus:ring-2 focus:ring-blue-100 transition-all"
+              placeholder="Busca productos por nombre, marca, capacidad o categoría..."
+              autocomplete="off"
             >
+            <button
+              type="button"
+              id="catalogSearchClear"
+              class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-deep-obsidian cursor-pointer"
+              aria-label="Limpiar búsqueda"
+            >
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
           </div>
         </div>
       </div>
@@ -179,19 +188,31 @@
           </div>
         </div>
         <!-- Results Toolbar -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-border">
+        <div id="catalogResultsAnchor" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-border">
           <div class="text-sm font-semibold text-deep-obsidian" id="resultsCount">
             Cargando productos...
           </div>
 
-          <div class="flex items-center gap-3">
-            <label for="catalogSortSelect" class="text-xs text-gray-500 uppercase font-bold shrink-0">Ordenar por:</label>
-            <select id="catalogSortSelect" class="bg-slate-surface text-xs font-bold text-deep-obsidian h-9 px-3 rounded-lg border border-slate-border outline-none focus:border-electric-blue">
-              <option value="default">Relevancia de Bodega</option>
-              <option value="popular">Más Cotizados</option>
-              <option value="price-asc">Precio: Menor a Mayor</option>
-              <option value="price-desc">Precio: Mayor a Menor</option>
-            </select>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label for="catalogPageSizeSelect" class="text-xs text-gray-500 uppercase font-bold shrink-0">Mostrar:</label>
+              <select id="catalogPageSizeSelect" class="bg-slate-surface text-xs font-bold text-deep-obsidian h-9 px-3 rounded-lg border border-slate-border outline-none focus:border-electric-blue">
+                <option value="12">12 / pág</option>
+                <option value="24">24 / pág</option>
+                <option value="36">36 / pág</option>
+                <option value="48">48 / pág</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="catalogSortSelect" class="text-xs text-gray-500 uppercase font-bold shrink-0">Ordenar por:</label>
+              <select id="catalogSortSelect" class="bg-slate-surface text-xs font-bold text-deep-obsidian h-9 px-3 rounded-lg border border-slate-border outline-none focus:border-electric-blue">
+                <option value="default">Relevancia de Bodega</option>
+                <option value="popular">Más Cotizados</option>
+                <option value="price-asc">Precio: Menor a Mayor</option>
+                <option value="price-desc">Precio: Mayor a Menor</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -199,6 +220,9 @@
         <div class="catalog-grid" id="productsContainer">
           <!-- Dynamic Products injected by product.js -->
         </div>
+
+        <!-- Backend Pagination Controls -->
+        <nav id="catalogPagination" class="catalog-pagination" aria-label="Paginación del catálogo"></nav>
       </div>
     </section>
   </main>
@@ -207,21 +231,21 @@
   <div id="footer-mount"></div>
 
   <!-- Core Scripts -->
-  <script src="../../../js/config.js"></script>
-  <script src="../../../js/storage.js"></script>
-  <script src="../../../js/api.js"></script>
-  <script src="../../../js/service/auth.service.js"></script>
-  <script src="../../../js/service/order.service.js"></script>
-  <script src="../../../js/service/product.service.js"></script>
-  <script src="./product.api.js"></script>
-  <script src="../../../components/toast/toast.js"></script>
-  <script src="../../../components/navbar/navbar.js"></script>
-  <script src="../../../components/footer/footer.js"></script>
-  <script src="../../../components/cart-modal/cart-modal.js"></script>
-  <script src="../../../components/product/product-card.js"></script>
-  <script src="../../../components/product/product-modal.js"></script>
-  <script src="../../../js/main.js"></script>
-  <script src="./product.js"></script>
+  <script type="module" src="../../../js/config.js"></script>
+  <script type="module" src="../../../js/storage.js"></script>
+  <script type="module" src="../../../js/api.js"></script>
+  <script type="module" src="../../../js/service/auth.service.js"></script>
+  <script type="module" src="../../../js/service/order.service.js"></script>
+  <script type="module" src="../../../js/service/product.service.js"></script>
+  <script type="module" src="./product.api.js"></script>
+  <script type="module" src="../../../components/toast/toast.js"></script>
+  <script type="module" src="../../../components/navbar/navbar.js"></script>
+  <script type="module" src="../../../components/footer/footer.js"></script>
+  <script type="module" src="../../../components/cart-modal/cart-modal.js"></script>
+  <script type="module" src="../../../components/product/product-card.js"></script>
+  <script type="module" src="../../../components/product/product-modal.js"></script>
+  <script type="module" src="../../../js/main.js"></script>
+  <script type="module" src="./product.js"></script>
 </body>
 </html>
 

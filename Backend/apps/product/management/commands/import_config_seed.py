@@ -4,7 +4,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
-from apps.product.models import Category, Product, ProductFeature
+from apps.product.models import Category, SubCategory, Product, ProductFeature
 from apps.promotions.models import PromotionCombo, ProductCombo
 
 
@@ -65,10 +65,19 @@ class Command(BaseCommand):
 
                 product_map[prod_data['id_slug']] = product
 
-                # Asignar categoría
+                # Asignar subcategoría bajo la categoría correspondiente
                 cat_slug = prod_data.get('category_slug')
                 if cat_slug and cat_slug in category_map:
-                    product.categories.add(category_map[cat_slug])
+                    cat_obj = category_map[cat_slug]
+                    sub_name = prod_data.get('subcategory_name') or f"{cat_obj.category_name} General"
+                    subcat, _ = SubCategory.objects.get_or_create(
+                        sub_category_name=sub_name,
+                        defaults={
+                            'category': cat_obj,
+                            'description': f"Línea {cat_obj.category_name}",
+                        }
+                    )
+                    product.sub_categories.add(subcat)
 
                 # Asignar características / especificaciones
                 for spec_str in prod_data.get('specs', []):

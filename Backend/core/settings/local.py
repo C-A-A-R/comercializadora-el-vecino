@@ -8,7 +8,18 @@ pymysql.install_as_MySQLdb()
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    ".ts.net",  # El punto inicial permite cualquier subdominio de ts.net
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    "https://pc-caar.tail1632f1.ts.net",
+    "https://*.ts.net",  # Permite cualquier subdominio generado por Tailscale
+]
+
+
 
 # Database
 # https://docs.djangoproject.com/en/3.1/ref/settings/#databases

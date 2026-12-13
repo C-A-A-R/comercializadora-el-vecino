@@ -45,7 +45,7 @@ const ProductCard = {
 
     return `
       <article class="product-card" data-product-id="${product.id}">
-        <div class="product-card-img-box" onclick="ProductCard.openDetail('${product.id}', '${detailUrl}')" style="cursor: pointer; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6); position: relative;" title="Ver ficha técnica de ${product.name}">
+        <div class="product-card-img-box" onclick="ProductCard.openDetail('${product.id}', '${detailUrl}')" style="cursor: pointer;" title="Ver ficha técnica de ${product.name}">
           <span class="product-card-badge ${badgeColorClass}" title="${badgeText}">${badgeText}</span>
           ${product.image ? `
             <img class="product-card-img" src="${product.image}" alt="${product.name}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">

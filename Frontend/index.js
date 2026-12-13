@@ -52,18 +52,7 @@ function renderBenefits() {
 // ==========================================================================
 // SECCIÓN 2: PROMOCIONES Y COMBOS (BACKEND DJANGO)
 // ==========================================================================
-let currentCombosPreviewMode = "auto";
-let combosCarouselAutoplay = null;
-let combosCarouselResizeHandler = null;
 let backendCombosList = [];
-
-window.setCombosPreviewMode = function(mode) {
-  currentCombosPreviewMode = mode;
-  document.querySelectorAll(".btn-view-pill").forEach(btn => {
-    btn.classList.toggle("active", String(btn.dataset.mode) === String(mode));
-  });
-  renderCombos();
-};
 
 function createComboCardHTML(combo) {
   const isCombo = Boolean(combo.isCombo || combo.type === 'combo');
@@ -318,31 +307,24 @@ function renderCombosCarousel(container, combos) {
 
 function renderCombos() {
   const container = document.getElementById("combosContainer");
-  if (!container) return;
-
-  let combos = [...backendCombosList];
-  if (currentCombosPreviewMode === 1 || currentCombosPreviewMode === "1") {
-    combos = combos.slice(0, 1);
-  } else if (currentCombosPreviewMode === 2 || currentCombosPreviewMode === "2") {
-    combos = combos.slice(0, 2);
-  } else if (currentCombosPreviewMode === 3 || currentCombosPreviewMode === "3") {
-    combos = combos.slice(0, 3);
-  } else if (currentCombosPreviewMode === 4 || currentCombosPreviewMode === "4") {
-    combos = combos.slice(0, 4);
-  }
-
+  const section = document.getElementById("seccion-promociones") || container?.closest("section");
+  const heroPromoBtn = document.getElementById("heroPromotionsBtn");
+  const combos = Array.isArray(backendCombosList) ? backendCombosList : [];
   const count = combos.length;
+
   if (count === 0) {
-    container.className = "combos-container";
-    container.innerHTML = `
-      <div class="empty-state">
-        <span class="material-symbols-outlined empty-state-icon">local_fire_department</span>
-        <h3 class="empty-state-title">No hay promociones activas actualmente</h3>
-        <p class="empty-state-text">Consulta directamente con un asesor para paquetes a la medida.</p>
-      </div>
-    `;
+    if (section) section.style.display = "none";
+    if (heroPromoBtn) heroPromoBtn.style.display = "none";
+    if (container) {
+      container.className = "combos-container";
+      container.innerHTML = "";
+    }
     return;
   }
+
+  if (section) section.style.display = "";
+  if (heroPromoBtn) heroPromoBtn.style.display = "";
+  if (!container) return;
 
   if (count === 1 || count === 2) {
     container.className = "combos-container layout-stacked";
@@ -630,13 +612,20 @@ async function loadBackendData() {
 
     currentProductsList = products;
     currentCategoriesList = categories;
-    backendCombosList = combos;
+    backendCombosList = Array.isArray(combos) ? combos : [];
+    window.backendCombos = backendCombosList;
+    try {
+      sessionStorage.setItem("el_vecino_has_promotions", backendCombosList.length > 0 ? "true" : "false");
+    } catch (e) {}
+    window.dispatchEvent(new CustomEvent("promotions:updated"));
 
     renderCombos();
     renderCategoriesInTrack(categories);
     renderProductsGrid();
   } catch (err) {
     console.error("[index.js] Error en la conexión inicial al backend:", err);
+    backendCombosList = [];
+    renderCombos();
   }
 }
 

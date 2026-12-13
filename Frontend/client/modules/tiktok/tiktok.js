@@ -1,10 +1,10 @@
 /**
  * tiktok.js - TikTok showcase controller connected to Django Backend (/api/tiktok/)
- * Maneja paginación del servidor, búsqueda, ordenamiento, reproductor modal y
- * detección/notificación de videos eliminados o no disponibles.
+ * Reproducción inline sin modal, pausa automática del video anterior,
+ * pantalla completa por tarjeta y detección interna de videos eliminados o URLs inválidas.
  */
 
-document.addEventListener('DOMContentLoaded', () => {
+function initTiktokShowcase() {
   if (window.Navbar) window.Navbar.mount('#navbar-mount', 'tiktok');
   if (window.Footer) window.Footer.mount('#footer-mount', 'tiktok');
 
@@ -15,26 +15,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const searchClearBtn = document.getElementById('tiktokSearchClear');
   const sortSelect = document.getElementById('tiktokSortSelect');
   const pageSizeSelect = document.getElementById('tiktokPageSizeSelect');
-  const syncStatusTextEl = document.getElementById('tiktokSyncStatusText');
-  const btnSync = document.getElementById('btnSyncTiktok');
-  const btnSyncIcon = document.getElementById('btnSyncIcon');
-  const btnSyncLabel = document.getElementById('btnSyncLabel');
-
-  // Modal Elements
-  const modal = document.getElementById('tiktokPlayerModal');
-  const modalCloseBtn = document.getElementById('tiktokModalClose');
-  const playerContainer = document.getElementById('tiktokPlayerContainer');
-  const modalAuthor = document.getElementById('tiktokModalAuthor');
-  const modalDate = document.getElementById('tiktokModalDate');
-  const modalTitle = document.getElementById('tiktokModalTitle');
-  const modalDesc = document.getElementById('tiktokModalDesc');
-  const modalViews = document.getElementById('tiktokModalViews');
-  const modalLikes = document.getElementById('tiktokModalLikes');
-  const modalComments = document.getElementById('tiktokModalComments');
-  const modalShares = document.getElementById('tiktokModalShares');
-  const modalWhatsApp = document.getElementById('tiktokModalWhatsApp');
-  const modalExternalUrl = document.getElementById('tiktokModalExternalUrl');
-  const modalReportBtn = document.getElementById('tiktokModalReportBtn');
 
   const urlParams = new URLSearchParams(window.location.search);
 
@@ -46,19 +26,26 @@ document.addEventListener('DOMContentLoaded', () => {
     totalPages: 1,
     totalItems: 0,
     videos: [],
-    isLoading: false,
-    isSyncing: false
+    isLoading: false
   };
 
-  let currentModalVideo = null;
   let searchDebounceTimer = null;
+  let activeVideoId = null;
+  let cssFullscreenVideoId = null;
+
+  // Map<string, { id, card, stage, slot, iframe, ready, pauseFallbackTimer }>
+  const playerInstances = new Map();
   const verifiedThumbIds = new Set();
+  const verifiedPlayIds = new Set();
+  const reportedDeletedIds = new Set();
 
   if (searchInput && state.search) {
     searchInput.value = state.search;
     if (searchClearBtn) searchClearBtn.classList.remove('hidden');
   }
   if (sortSelect) {
+    const validOrderings = ['-published_at,-id', 'published_at,id'];
+    state.ordering = validOrderings.includes(state.ordering) ? state.ordering : '-published_at,-id';
     sortSelect.value = state.ordering;
   }
   if (pageSizeSelect) {
@@ -76,13 +63,6 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/'/g, '&#39;');
   }
 
-  function formatCompactNumber(num) {
-    const n = Number(num || 0);
-    if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
-    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-    return n.toLocaleString('es-CO');
-  }
-
   function formatDuration(seconds) {
     const total = Math.max(0, Math.floor(Number(seconds || 0)));
     if (!total) return '';
@@ -91,31 +71,39 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   }
 
-  function formatDate(isoDate) {
-    if (!isoDate) return 'Reciente';
+  function isValidHttpTikTokUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
     try {
-      const date = new Date(isoDate);
-      if (Number.isNaN(date.getTime())) return 'Reciente';
-      return date.toLocaleDateString('es-CO', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-      });
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      const host = parsed.hostname.toLowerCase();
+      return host === 'tiktok.com' || host.endsWith('.tiktok.com');
     } catch {
-      return 'Reciente';
+      return false;
     }
   }
 
-  function notifyToast(type, message, title = '') {
-    if (window.Toast && typeof window.Toast[type] === 'function') {
-      window.Toast[type](message, title);
+  function buildInlinePlayerUrl(video) {
+    const rawVideoId = String(video?.video_id || '').trim();
+    if (/^\d+$/.test(rawVideoId)) {
+      return `https://www.tiktok.com/player/v1/${encodeURIComponent(rawVideoId)}?autoplay=1&music_info=0&description=0&controls=1&rel=0`;
     }
+    if (isValidHttpTikTokUrl(video?.embed_url)) {
+      return video.embed_url;
+    }
+    return '';
   }
 
-  function buildWhatsAppQuoteUrl(video) {
-    const phone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '573001234567').replace(/\D/g, '');
-    const msg = `¡Hola EL VECINO! Vi su video en TikTok "${video.title}" (${video.video_url}) y deseo consultar disponibilidad y precio.`;
-    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  function isValidTikTokVideo(video) {
+    if (!video || !video.id) return false;
+    if (!isValidHttpTikTokUrl(video.video_url)) return false;
+
+    const rawVideoId = String(video.video_id || '').trim();
+    const hasNumericId = /^\d+$/.test(rawVideoId);
+    const urlPathHasVideo = /\/video\/\d+/i.test(video.video_url) || /^https?:\/\/(vm|vt)\.tiktok\.com\//i.test(video.video_url);
+    const playerUrl = buildInlinePlayerUrl(video);
+
+    return (hasNumericId || urlPathHasVideo) && Boolean(playerUrl);
   }
 
   function syncBrowserUrl() {
@@ -129,25 +117,30 @@ document.addEventListener('DOMContentLoaded', () => {
       const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
       window.history.replaceState(null, '', nextUrl);
     } catch {
-      // Ignorar si el navegador restringe replaceState (ej. file://)
+      // Ignorar si el navegador restringe history.replaceState
     }
   }
 
+  function clearActivePlayers() {
+    for (const entry of playerInstances.values()) {
+      if (entry.pauseFallbackTimer) clearTimeout(entry.pauseFallbackTimer);
+      if (entry.slot) entry.slot.innerHTML = '';
+    }
+    playerInstances.clear();
+    activeVideoId = null;
+  }
+
   function renderLoadingSkeletons() {
+    clearActivePlayers();
     if (!gridContainer) return;
     gridContainer.innerHTML = Array.from({ length: Math.min(state.pageSize, 6) }).map(() => `
-      <div class="tiktok-card tiktok-skeleton pointer-events-none" aria-hidden="true">
-        <div class="tiktok-card-content">
-          <div class="h-3 w-28 rounded bg-white/15"></div>
-          <div class="h-5 w-3/4 rounded bg-white/20"></div>
-          <div class="h-10 w-full rounded-xl bg-white/15 mt-2"></div>
-        </div>
-      </div>
+      <div class="tiktok-card tiktok-skeleton pointer-events-none" aria-hidden="true"></div>
     `).join('');
     if (paginationContainer) paginationContainer.innerHTML = '';
   }
 
   function renderErrorState(error) {
+    clearActivePlayers();
     if (!gridContainer) return;
     gridContainer.innerHTML = `
       <div class="col-span-full py-14 px-6 text-center bg-white rounded-3xl border border-slate-border shadow-sm max-w-xl mx-auto">
@@ -158,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <p class="text-sm text-gray-500 mt-1.5">
           ${escapeHtml(error?.message || 'Verifica que el servidor backend Django esté activo.')}
         </p>
-        <button type="button" id="btnRetryLoadVideos" class="btn-card-quote h-10 mt-5 text-xs">
+        <button type="button" id="btnRetryLoadVideos" class="tiktok-btn-redirect h-10 mt-5 px-5 inline-flex flex-none text-xs">
           <span class="material-symbols-outlined text-[16px]">refresh</span>
           <span>Reintentar conexión</span>
         </button>
@@ -171,31 +164,29 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderEmptyState() {
+    clearActivePlayers();
     if (!gridContainer) return;
     const isFiltering = Boolean(state.search);
     gridContainer.innerHTML = `
       <div class="col-span-full py-14 px-6 text-center bg-white rounded-3xl border border-slate-border shadow-sm max-w-xl mx-auto">
         <span class="material-symbols-outlined text-5xl text-electric-blue">smart_display</span>
         <h2 class="font-['Outfit'] font-bold text-xl text-deep-obsidian mt-3">
-          ${isFiltering ? 'No hay videos que coincidan con tu búsqueda' : 'Aún no hay videos sincronizados'}
+          ${isFiltering ? 'No hay videos que coincidan con tu búsqueda' : 'No hay videos disponibles'}
         </h2>
         <p class="text-sm text-gray-500 mt-1.5">
           ${
             isFiltering
-              ? 'Intenta con otra palabra clave o limpia el filtro para ver todo el catálogo.'
-              : 'Puedes sincronizar ahora los videos publicados en @elvecinocom011.'
+              ? 'Intenta con otra palabra clave o limpia el filtro para ver los videos disponibles.'
+              : 'Los videos disponibles aparecerán aquí después de la sincronización automática.'
           }
         </p>
-        <div class="mt-5 flex flex-wrap justify-center gap-3">
-          ${
-            isFiltering
-              ? `<button type="button" id="btnClearEmptySearch" class="h-10 px-5 rounded-xl bg-deep-obsidian text-white text-xs font-bold hover:opacity-90 transition">Limpiar búsqueda</button>`
-              : `<button type="button" id="btnEmptySync" class="btn-card-quote h-10 text-xs">
-                  <span class="material-symbols-outlined text-[16px]">sync</span>
-                  <span>Sincronizar videos ahora</span>
-                </button>`
-          }
-        </div>
+        ${
+          isFiltering
+            ? `<div class="mt-5 flex justify-center">
+                 <button type="button" id="btnClearEmptySearch" class="h-10 px-5 rounded-xl bg-deep-obsidian text-white text-xs font-bold hover:opacity-90 transition">Limpiar búsqueda</button>
+               </div>`
+            : ''
+        }
       </div>
     `;
     const clearBtn = document.getElementById('btnClearEmptySearch');
@@ -208,16 +199,12 @@ document.addEventListener('DOMContentLoaded', () => {
         loadVideos();
       });
     }
-    const emptySyncBtn = document.getElementById('btnEmptySync');
-    if (emptySyncBtn) {
-      emptySyncBtn.addEventListener('click', () => triggerManualSync());
-    }
     if (paginationContainer) paginationContainer.innerHTML = '';
   }
 
   function updateResultsCounter() {
     if (!resultsCountEl) return;
-    if (state.totalItems === 0) {
+    if (state.totalItems === 0 || state.videos.length === 0) {
       resultsCountEl.textContent = '0 videos disponibles';
       return;
     }
@@ -226,48 +213,40 @@ document.addEventListener('DOMContentLoaded', () => {
     resultsCountEl.textContent = `Mostrando ${start}–${end} de ${state.totalItems} videos`;
   }
 
-  async function handleThumbnailError(imgEl, videoId) {
-    const fallbackEl = imgEl.parentElement?.querySelector('.tiktok-card-fallback');
-    const showFallback = () => {
-      imgEl.style.display = 'none';
-      if (fallbackEl) fallbackEl.style.display = 'flex';
-    };
-
-    if (verifiedThumbIds.has(videoId)) {
-      showFallback();
-      return;
-    }
-    verifiedThumbIds.add(videoId);
-
-    try {
-      const outcome = await window.TiktokApi.verifyVideo(videoId);
-      if (outcome?.deleted) {
-        removeVideoFromUI(videoId, 'Un video que ya no existe en TikTok fue retirado del catálogo.');
-        return;
-      }
-      if (outcome?.is_available && outcome.thumbnail_url && outcome.thumbnail_url !== imgEl.src) {
-        imgEl.src = outcome.thumbnail_url;
-        const target = state.videos.find(v => String(v.id) === String(videoId));
-        if (target) {
-          target.thumbnail = outcome.thumbnail_url;
-          target.thumbnail_url = outcome.thumbnail_url;
+  function exitCardFullscreenIfActive(videoId = null) {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl && (!videoId || fsEl.dataset?.videoId === String(videoId))) {
+      try {
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
         }
-        return;
-      }
-    } catch (err) {
-      console.debug('[tiktok.js] No se pudo verificar miniatura rota:', err);
+      } catch {}
     }
 
-    showFallback();
+    if (cssFullscreenVideoId && (!videoId || cssFullscreenVideoId === String(videoId))) {
+      const fsCard = gridContainer?.querySelector(`.tiktok-card[data-video-id="${cssFullscreenVideoId}"]`);
+      fsCard?.classList.remove('is-css-fullscreen');
+      cssFullscreenVideoId = null;
+      document.body.style.overflow = '';
+      syncFullscreenButtonIcons();
+    }
   }
 
-  function removeVideoFromUI(videoId, toastMessage = '') {
-    state.videos = state.videos.filter(v => String(v.id) !== String(videoId));
-    state.totalItems = Math.max(0, state.totalItems - 1);
+  function removeVideoFromUI(videoId) {
+    const key = String(videoId);
+    exitCardFullscreenIfActive(key);
 
-    if (toastMessage) {
-      notifyToast('info', toastMessage, 'Catálogo actualizado');
+    if (activeVideoId === key) {
+      activeVideoId = null;
     }
+    const entry = playerInstances.get(key);
+    if (entry?.pauseFallbackTimer) clearTimeout(entry.pauseFallbackTimer);
+    playerInstances.delete(key);
+
+    state.videos = state.videos.filter(v => String(v.id) !== key);
+    state.totalItems = Math.max(0, state.totalItems - 1);
 
     if (state.videos.length === 0 && state.page > 1) {
       state.page -= 1;
@@ -284,137 +263,458 @@ document.addEventListener('DOMContentLoaded', () => {
     updateResultsCounter();
   }
 
-  function renderVideos(videos) {
+  /**
+   * Funcionalidad interna del frontend: cuando un video falla al cargar o su URL es inválida,
+   * se notifica silenciosamente al backend para marcarlo como eliminado lógico y se retira de la vista.
+   */
+  async function markVideoDeletedInternally(videoId, { reason = 'playback_load_error', errorDetail = '', verify = false, removeImmediately = true } = {}) {
+    const key = String(videoId);
+    if (reportedDeletedIds.has(key)) {
+      if (removeImmediately) removeVideoFromUI(key);
+      return;
+    }
+    reportedDeletedIds.add(key);
+
+    if (removeImmediately) {
+      removeVideoFromUI(key);
+    }
+
+    try {
+      await window.TiktokApi.reportUnavailable(videoId, {
+        reason,
+        error_detail: errorDetail,
+        verify
+      });
+    } catch (err) {
+      console.debug(`[tiktok.js] Reporte interno de baja para #${key}:`, err?.message || err);
+    }
+  }
+
+  async function handleThumbnailError(imgEl, videoId) {
+    const fallbackEl = imgEl.parentElement?.querySelector('.tiktok-card-fallback');
+    const showFallback = () => {
+      imgEl.style.display = 'none';
+      if (fallbackEl) fallbackEl.style.display = 'flex';
+    };
+
+    const key = String(videoId);
+    if (verifiedThumbIds.has(key)) {
+      showFallback();
+      return;
+    }
+    verifiedThumbIds.add(key);
+
+    try {
+      const outcome = await window.TiktokApi.verifyVideo(videoId);
+      if (outcome?.deleted || outcome?.is_available === false) {
+        removeVideoFromUI(key);
+        return;
+      }
+      if (outcome?.is_available && outcome.thumbnail_url && outcome.thumbnail_url !== imgEl.src) {
+        imgEl.src = outcome.thumbnail_url;
+        const target = state.videos.find(v => String(v.id) === key);
+        if (target) {
+          target.thumbnail = outcome.thumbnail_url;
+          target.thumbnail_url = outcome.thumbnail_url;
+        }
+        return;
+      }
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 410) {
+        removeVideoFromUI(key);
+        return;
+      }
+      console.debug('[tiktok.js] Error verificando miniatura:', err?.message || err);
+    }
+
+    showFallback();
+  }
+
+  async function verifyVideoOnPlayback(video) {
+    const key = String(video.id);
+    if (verifiedPlayIds.has(key)) return;
+    verifiedPlayIds.add(key);
+
+    try {
+      await window.TiktokApi.getVideoById(video.id, { verify: true });
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 410) {
+        removeVideoFromUI(key);
+      }
+    }
+  }
+
+  function sendPlayerCommand(iframe, type, value = null) {
+    if (!iframe || !iframe.contentWindow) return false;
+    try {
+      iframe.contentWindow.postMessage({
+        'x-tiktok-player': true,
+        type,
+        value
+      }, 'https://www.tiktok.com');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function stopInlineVideo(videoId) {
+    const key = String(videoId);
+    const entry = playerInstances.get(key);
+    if (!entry) return;
+
+    if (entry.pauseFallbackTimer) {
+      clearTimeout(entry.pauseFallbackTimer);
+      entry.pauseFallbackTimer = null;
+    }
+    if (entry.slot) {
+      entry.slot.innerHTML = '';
+    }
+    if (entry.card) {
+      entry.card.classList.remove('is-playing', 'is-paused');
+    }
+    playerInstances.delete(key);
+
+    if (activeVideoId === key) {
+      activeVideoId = null;
+    }
+  }
+
+  function pauseInlineVideo(videoId) {
+    const key = String(videoId);
+    const entry = playerInstances.get(key);
+    if (!entry) return;
+
+    if (entry.pauseFallbackTimer) {
+      clearTimeout(entry.pauseFallbackTimer);
+      entry.pauseFallbackTimer = null;
+    }
+
+    entry.card?.classList.remove('is-playing');
+
+    // Si el reproductor TikTok aún no completó handshake o no confirmó pausa, desmontar para asegurar que no siga sonando
+    if (!entry.ready || !sendPlayerCommand(entry.iframe, 'pause')) {
+      stopInlineVideo(key);
+      return;
+    }
+
+    entry.card?.classList.add('is-paused');
+    if (activeVideoId === key) {
+      activeVideoId = null;
+    }
+
+    entry.pauseFallbackTimer = setTimeout(() => {
+      const current = playerInstances.get(key);
+      if (current && current.card?.classList.contains('is-paused') && !current.pausedConfirmed) {
+        stopInlineVideo(key);
+      }
+    }, 500);
+  }
+
+  function playInlineVideo(videoId) {
+    const key = String(videoId);
+    const video = state.videos.find(v => String(v.id) === key);
+    if (!video) return;
+
+    if (!isValidTikTokVideo(video)) {
+      markVideoDeletedInternally(key, {
+        reason: 'invalid_video_url',
+        errorDetail: 'URL o identificador de TikTok inválido al reproducir',
+        verify: false
+      });
+      return;
+    }
+
+    const card = gridContainer?.querySelector(`.tiktok-card[data-video-id="${key}"]`);
+    const stage = card?.querySelector('.tiktok-card-stage');
+    const slot = card?.querySelector('.tiktok-inline-player-slot');
+    if (!card || !stage || !slot) return;
+
+    // Al reproducir un segundo video, pausar el video anterior activo
+    if (activeVideoId && activeVideoId !== key) {
+      pauseInlineVideo(activeVideoId);
+    }
+
+    const existing = playerInstances.get(key);
+    if (existing && existing.iframe && existing.ready) {
+      existing.pausedConfirmed = false;
+      card.classList.remove('is-paused');
+      card.classList.add('is-playing');
+      activeVideoId = key;
+      sendPlayerCommand(existing.iframe, 'play');
+      return;
+    }
+
+    const playerSrc = buildInlinePlayerUrl(video);
+    if (!playerSrc) {
+      markVideoDeletedInternally(key, {
+        reason: 'invalid_player_url',
+        errorDetail: 'No se pudo construir URL válida de reproductor',
+        verify: false
+      });
+      return;
+    }
+
+    // Limpiar cualquier instancia previa incompleta
+    if (existing) {
+      stopInlineVideo(key);
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.className = 'tiktok-inline-iframe';
+    iframe.src = playerSrc;
+    iframe.title = 'Reproductor de video TikTok';
+    iframe.allow = 'autoplay; accelerometer; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share';
+    iframe.setAttribute('allowfullscreen', '');
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+
+    const entry = {
+      id: key,
+      card,
+      stage,
+      slot,
+      iframe,
+      ready: false,
+      pausedConfirmed: false,
+      pauseFallbackTimer: null
+    };
+
+    iframe.addEventListener('error', () => {
+      markVideoDeletedInternally(key, {
+        reason: 'iframe_load_error',
+        errorDetail: 'El iframe del reproductor de TikTok falló al cargar',
+        verify: false
+      });
+    });
+
+    slot.innerHTML = `
+      <div class="tiktok-paused-shield" data-resume-id="${escapeHtml(key)}" aria-label="Reanudar video">
+        <div class="tiktok-paused-shield-btn">
+          <span class="material-symbols-outlined text-[30px]">play_arrow</span>
+        </div>
+      </div>
+    `;
+    slot.prepend(iframe);
+
+    const resumeShield = slot.querySelector('.tiktok-paused-shield');
+    if (resumeShield) {
+      resumeShield.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playInlineVideo(key);
+      });
+    }
+
+    playerInstances.set(key, entry);
+    card.classList.remove('is-paused');
+    card.classList.add('is-playing');
+    activeVideoId = key;
+
+    // Validación silenciosa contra el backend; si TikTok confirma baja -> 410 y eliminación automática
+    verifyVideoOnPlayback(video);
+  }
+
+  function findPlayerEntryByWindow(sourceWindow) {
+    if (!sourceWindow) return null;
+    for (const entry of playerInstances.values()) {
+      if (entry.iframe && entry.iframe.contentWindow === sourceWindow) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function syncFullscreenButtonIcons() {
+    if (!gridContainer) return;
+    const nativeFsEl = document.fullscreenElement || document.webkitFullscreenElement;
+
+    gridContainer.querySelectorAll('.tiktok-card').forEach(card => {
+      const btn = card.querySelector('.tiktok-btn-fullscreen');
+      const icon = btn?.querySelector('.material-symbols-outlined');
+      const isCardFullscreen = (nativeFsEl === card) || card.classList.contains('is-css-fullscreen');
+      if (icon) {
+        icon.textContent = isCardFullscreen ? 'fullscreen_exit' : 'fullscreen';
+      }
+      if (btn) {
+        const label = isCardFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+      }
+    });
+  }
+
+  async function toggleCardFullscreen(videoId) {
+    const key = String(videoId);
+    const card = gridContainer?.querySelector(`.tiktok-card[data-video-id="${key}"]`);
+    if (!card) return;
+
+    const nativeFsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (nativeFsEl === card) {
+      exitCardFullscreenIfActive(key);
+      return;
+    }
+
+    if (card.classList.contains('is-css-fullscreen')) {
+      exitCardFullscreenIfActive(key);
+      return;
+    }
+
+    // Asegurar reproducción inline al entrar en pantalla completa
+    playInlineVideo(key);
+
+    try {
+      if (card.requestFullscreen) {
+        await card.requestFullscreen();
+        syncFullscreenButtonIcons();
+        return;
+      }
+      if (card.webkitRequestFullscreen) {
+        card.webkitRequestFullscreen();
+        syncFullscreenButtonIcons();
+        return;
+      }
+    } catch {
+      // Continuar al fallback CSS si Fullscreen API fue bloqueado
+    }
+
+    exitCardFullscreenIfActive();
+    card.classList.add('is-css-fullscreen');
+    cssFullscreenVideoId = key;
+    document.body.style.overflow = 'hidden';
+    syncFullscreenButtonIcons();
+  }
+
+  function renderVideos(rawVideos) {
+    clearActivePlayers();
     if (!gridContainer) return;
 
-    if (!videos || videos.length === 0) {
+    const validVideos = [];
+    for (const video of rawVideos || []) {
+      if (isValidTikTokVideo(video)) {
+        validVideos.push(video);
+      } else if (video?.id) {
+        markVideoDeletedInternally(video.id, {
+          reason: 'invalid_video_url',
+          errorDetail: 'URL o video_id de TikTok inválido al listar',
+          verify: false,
+          removeImmediately: false
+        });
+      }
+    }
+
+    state.videos = validVideos;
+
+    if (validVideos.length === 0) {
       renderEmptyState();
       return;
     }
 
-    gridContainer.innerHTML = videos.map(video => {
-      const waUrl = buildWhatsAppQuoteUrl(video);
+    gridContainer.innerHTML = validVideos.map(video => {
       const durationStr = formatDuration(video.duration);
-      const dateStr = formatDate(video.published_at);
-      const safeTitle = escapeHtml(video.title);
-      const safeAuthor = escapeHtml(video.author);
       const safeThumb = escapeHtml(video.thumbnail);
       const safeId = escapeHtml(video.id);
+      const safeVideoUrl = escapeHtml(video.video_url);
 
       return `
-        <article class="tiktok-card group" data-video-id="${safeId}" tabindex="0" role="button" aria-label="Reproducir ${safeTitle}">
-          ${
-            safeThumb
-              ? `<img src="${safeThumb}" alt="${safeTitle}" class="tiktok-card-bg" loading="lazy" data-thumb-id="${safeId}">
-                 <div class="tiktok-card-fallback" style="display: none;">
-                   <span class="material-symbols-outlined text-4xl text-neon-cyan">smart_display</span>
-                   <span class="text-xs font-semibold">${safeAuthor}</span>
-                 </div>`
-              : `<div class="tiktok-card-fallback">
-                   <span class="material-symbols-outlined text-4xl text-neon-cyan">smart_display</span>
-                   <span class="text-xs font-semibold">${safeAuthor}</span>
-                 </div>`
-          }
-          <div class="tiktok-card-overlay"></div>
+        <article class="tiktok-card group" data-video-id="${safeId}">
+          <div
+            class="tiktok-card-stage"
+            data-play-trigger="${safeId}"
+            tabindex="0"
+            role="button"
+            aria-label="Reproducir video"
+          >
+            ${
+              safeThumb
+                ? `<img src="${safeThumb}" alt="Video TikTok" class="tiktok-card-bg" loading="lazy" data-thumb-id="${safeId}">
+                   <div class="tiktok-card-fallback" style="display: none;">
+                     <span class="material-symbols-outlined text-4xl text-neon-cyan">smart_display</span>
+                   </div>`
+                : `<div class="tiktok-card-fallback">
+                     <span class="material-symbols-outlined text-4xl text-neon-cyan">smart_display</span>
+                   </div>`
+            }
+            <div class="tiktok-card-overlay"></div>
 
-          <!-- Top Badges -->
-          <div class="absolute top-4 left-4 right-4 z-10 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 bg-black/65 backdrop-blur-md px-3 py-1 rounded-full text-xs text-white border border-white/15">
-              <span class="material-symbols-outlined text-neon-magenta text-[15px]">visibility</span>
-              <span class="font-bold">${escapeHtml(formatCompactNumber(video.views))}</span>
+            ${
+              durationStr
+                ? `<div class="tiktok-duration-badge">${escapeHtml(durationStr)}</div>`
+                : ''
+            }
+
+            <div class="tiktok-play-center" aria-hidden="true">
+              <span class="material-symbols-outlined text-[30px]">play_arrow</span>
             </div>
 
-            <div class="flex items-center gap-1.5">
-              ${
-                video.is_pinned
-                  ? `<span class="px-2.5 py-1 rounded-full bg-neon-magenta/90 text-white text-[10px] font-bold uppercase tracking-wide">Fijado</span>`
-                  : ''
-              }
-              ${
-                durationStr
-                  ? `<span class="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-white text-[11px] font-bold border border-white/15">${escapeHtml(durationStr)}</span>`
-                  : ''
-              }
-            </div>
+            <div class="tiktok-inline-player-slot" data-player-slot="${safeId}"></div>
           </div>
 
-          <!-- Play Button -->
-          <div class="tiktok-play-center" aria-hidden="true">
-            <span class="material-symbols-outlined text-[30px]">play_arrow</span>
-          </div>
+          <div class="tiktok-card-actions">
+            <a
+              href="${safeVideoUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="tiktok-btn-redirect"
+              data-external-id="${safeId}"
+              title="Ver video en TikTok"
+            >
+              <span class="material-symbols-outlined text-[18px]">open_in_new</span>
+              <span>Ver en TikTok</span>
+            </a>
 
-          <!-- Side Engagement Stats -->
-          <div class="tiktok-stats-column">
-            <div class="tiktok-stat-chip" title="Me gusta">
-              <div class="tiktok-stat-icon">
-                <span class="material-symbols-outlined text-[17px] text-neon-magenta">favorite</span>
-              </div>
-              <span>${escapeHtml(formatCompactNumber(video.likes))}</span>
-            </div>
-            <div class="tiktok-stat-chip" title="Comentarios">
-              <div class="tiktok-stat-icon">
-                <span class="material-symbols-outlined text-[17px] text-neon-cyan">chat_bubble</span>
-              </div>
-              <span>${escapeHtml(formatCompactNumber(video.comments))}</span>
-            </div>
-          </div>
-
-          <!-- Bottom Content -->
-          <div class="tiktok-card-content">
-            <div class="flex items-center gap-2 text-xs text-cyan-400 font-bold">
-              <span>${safeAuthor}</span>
-              <span>•</span>
-              <span class="text-gray-300 font-medium">${escapeHtml(dateStr)}</span>
-            </div>
-
-            <h3 class="font-['Outfit'] font-bold text-base text-white leading-snug line-clamp-2 pr-10">
-              ${safeTitle}
-            </h3>
-
-            <div class="pt-1 flex items-center gap-2">
-              <a
-                href="${escapeHtml(waUrl)}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn-card-quote flex-1 h-10 text-xs justify-center"
-                data-stop-modal="true"
-              >
-                <span class="material-symbols-outlined text-[16px]">chat</span>
-                <span>Cotizar este Producto</span>
-              </a>
-
-              <button
-                type="button"
-                class="h-10 w-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/15 text-white flex items-center justify-center transition"
-                title="Reproducir video"
-                data-play-id="${safeId}"
-              >
-                <span class="material-symbols-outlined text-[20px]">fullscreen</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              class="tiktok-btn-fullscreen"
+              data-fullscreen-id="${safeId}"
+              title="Pantalla completa"
+              aria-label="Pantalla completa"
+            >
+              <span class="material-symbols-outlined text-[20px]">fullscreen</span>
+            </button>
           </div>
         </article>
       `;
     }).join('');
 
-    // Wire thumbnail error auto-verification
+    // Verificación interna de miniaturas rotas
     gridContainer.querySelectorAll('img[data-thumb-id]').forEach(img => {
       img.addEventListener('error', () => handleThumbnailError(img, img.dataset.thumbId));
     });
 
-    // Wire card click / keyboard / stop propagation on WA link
-    gridContainer.querySelectorAll('a[data-stop-modal="true"]').forEach(link => {
-      link.addEventListener('click', e => e.stopPropagation());
-    });
-
-    gridContainer.querySelectorAll('.tiktok-card').forEach(card => {
-      const vid = card.dataset.videoId;
-      card.addEventListener('click', () => openVideoModal(vid));
-      card.addEventListener('keydown', e => {
+    // Al presionar el video, reproducir directamente sin modal
+    gridContainer.querySelectorAll('[data-play-trigger]').forEach(stage => {
+      const vid = stage.dataset.playTrigger;
+      stage.addEventListener('click', () => playInlineVideo(vid));
+      stage.addEventListener('keydown', e => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          openVideoModal(vid);
+          playInlineVideo(vid);
         }
+      });
+    });
+
+    // Validación silenciosa del enlace de redirección a TikTok
+    gridContainer.querySelectorAll('a[data-external-id]').forEach(link => {
+      const vid = link.dataset.externalId;
+      link.addEventListener('click', e => {
+        e.stopPropagation();
+        const target = state.videos.find(v => String(v.id) === String(vid));
+        if (!target || !isValidHttpTikTokUrl(target.video_url)) {
+          e.preventDefault();
+          markVideoDeletedInternally(vid, {
+            reason: 'invalid_video_url',
+            errorDetail: 'Enlace de TikTok inválido al intentar abrirlo',
+            verify: false
+          });
+        }
+      });
+    });
+
+    // Botón de pantalla completa por tarjeta
+    gridContainer.querySelectorAll('button[data-fullscreen-id]').forEach(btn => {
+      const vid = btn.dataset.fullscreenId;
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        toggleCardFullscreen(vid);
       });
     });
   }
@@ -523,140 +823,67 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  async function loadSyncStatus() {
-    if (!syncStatusTextEl) return;
-    try {
-      const info = await window.TiktokApi.getSyncStatus();
-      const count = Number(info?.active_videos_count ?? 0);
-      const interval = Number(info?.interval_hours ?? 12);
-      const lastStart = info?.last_run?.started_at;
-      const lastLabel = lastStart ? formatDate(lastStart) : 'Pendiente';
-      syncStatusTextEl.textContent = `${count} videos en catálogo • Sincronización cada ${interval}h (última: ${lastLabel})`;
-    } catch {
-      syncStatusTextEl.textContent = 'Catálogo sincronizado cada 12h';
-    }
-  }
+  // Listener global de eventos del reproductor oficial de TikTok (/player/v1/)
+  window.addEventListener('message', event => {
+    if (!event.origin || !event.origin.includes('tiktok.com')) return;
+    const data = event.data;
+    if (!data || !data['x-tiktok-player']) return;
 
-  async function openVideoModal(videoId) {
-    const video = state.videos.find(v => String(v.id) === String(videoId));
-    if (!video || !modal) return;
+    const entry = findPlayerEntryByWindow(event.source);
+    if (!entry) return;
 
-    currentModalVideo = video;
-
-    if (modalAuthor) modalAuthor.textContent = video.author;
-    if (modalDate) modalDate.textContent = formatDate(video.published_at);
-    if (modalTitle) modalTitle.textContent = video.title;
-    if (modalDesc) {
-      modalDesc.textContent = video.description || 'Demostración oficial en video de Comercializadora EL VECINO.';
-    }
-    if (modalViews) modalViews.textContent = formatCompactNumber(video.views);
-    if (modalLikes) modalLikes.textContent = formatCompactNumber(video.likes);
-    if (modalComments) modalComments.textContent = formatCompactNumber(video.comments);
-    if (modalShares) modalShares.textContent = formatCompactNumber(video.shares);
-    if (modalWhatsApp) modalWhatsApp.href = buildWhatsAppQuoteUrl(video);
-    if (modalExternalUrl) modalExternalUrl.href = video.video_url;
-
-    if (playerContainer) {
-      const iframeSrc = video.player_url || video.embed_url;
-      playerContainer.innerHTML = iframeSrc
-        ? `<iframe
-             class="tiktok-player-iframe"
-             src="${escapeHtml(iframeSrc)}"
-             title="${escapeHtml(video.title)}"
-             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-             allowfullscreen
-             referrerpolicy="strict-origin-when-cross-origin"
-           ></iframe>`
-        : `<div class="p-6 text-center text-gray-400 text-sm">Reproductor no disponible</div>`;
-    }
-
-    modal.classList.add('open');
-    document.body.style.overflow = 'hidden';
-
-    // Validación en segundo plano al abrir: si el video ya no existe en TikTok,
-    // el backend responde 410 Gone y lo elimina lógicamente de la BD.
-    try {
-      const fresh = await window.TiktokApi.getVideoById(video.id, { verify: true });
-      if (fresh && currentModalVideo && String(currentModalVideo.id) === String(video.id)) {
-        if (modalViews) modalViews.textContent = formatCompactNumber(fresh.views);
-        if (modalLikes) modalLikes.textContent = formatCompactNumber(fresh.likes);
-        if (modalComments) modalComments.textContent = formatCompactNumber(fresh.comments);
-        if (modalShares) modalShares.textContent = formatCompactNumber(fresh.shares);
+    if (data.type === 'onPlayerReady') {
+      entry.ready = true;
+      if (activeVideoId && activeVideoId !== entry.id) {
+        pauseInlineVideo(entry.id);
       }
-    } catch (err) {
-      if (err?.status === 410 || err?.status === 404) {
-        closeVideoModal();
-        removeVideoFromUI(
-          video.id,
-          'Este video dejó de estar disponible en TikTok y fue retirado automáticamente.'
-        );
-        loadSyncStatus();
-      }
+      return;
     }
-  }
 
-  function closeVideoModal() {
-    if (!modal) return;
-    modal.classList.remove('open');
-    document.body.style.overflow = '';
-    if (playerContainer) playerContainer.innerHTML = '';
-    currentModalVideo = null;
-  }
+    if (data.type === 'onStateChange') {
+      const code = Number(data.value);
+      if (code === 1) {
+        entry.pausedConfirmed = false;
+        if (activeVideoId && activeVideoId !== entry.id) {
+          pauseInlineVideo(activeVideoId);
+        }
+        activeVideoId = entry.id;
+        entry.card?.classList.remove('is-paused');
+        entry.card?.classList.add('is-playing');
+      } else if (code === 2 || code === 0) {
+        entry.pausedConfirmed = true;
+        if (entry.pauseFallbackTimer) {
+          clearTimeout(entry.pauseFallbackTimer);
+          entry.pauseFallbackTimer = null;
+        }
+        entry.card?.classList.remove('is-playing');
+        entry.card?.classList.add('is-paused');
+        if (activeVideoId === entry.id) {
+          activeVideoId = null;
+        }
+      }
+      return;
+    }
 
-  async function reportCurrentVideoUnavailable() {
-    if (!currentModalVideo || !modalReportBtn) return;
-    const targetId = currentModalVideo.id;
-    modalReportBtn.disabled = true;
-
-    try {
-      await window.TiktokApi.reportUnavailable(targetId, {
-        reason: 'reported_by_frontend',
-        error_detail: 'Reportado desde reproductor modal en catálogo web',
+    if (data.type === 'onError') {
+      markVideoDeletedInternally(entry.id, {
+        reason: 'playback_load_error',
+        errorDetail: `TikTok player onError: ${JSON.stringify(data.value ?? '')}`,
         verify: false
       });
-      closeVideoModal();
-      removeVideoFromUI(targetId, 'El video fue reportado como no disponible y retirado del catálogo.');
-      loadSyncStatus();
-    } catch (err) {
-      notifyToast('error', err?.message || 'No se pudo reportar el video.', 'Error');
-    } finally {
-      modalReportBtn.disabled = false;
     }
-  }
+  });
 
-  async function triggerManualSync() {
-    if (state.isSyncing) return;
-    state.isSyncing = true;
+  document.addEventListener('fullscreenchange', syncFullscreenButtonIcons);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButtonIcons);
 
-    if (btnSync) btnSync.disabled = true;
-    if (btnSyncIcon) btnSyncIcon.classList.add('animate-spin');
-    if (btnSyncLabel) btnSyncLabel.textContent = 'Sincronizando...';
-
-    try {
-      const res = await window.TiktokApi.syncVideos({ full_sync: false });
-      const newCount = Number(res?.new_videos_count ?? 0);
-      if (newCount > 0) {
-        notifyToast('success', `Se agregaron ${newCount} video(s) nuevo(s) desde TikTok.`, 'Sincronización completada');
-      } else {
-        notifyToast('info', 'El catálogo ya está al día con los últimos videos de @elvecinocom011.', 'Sin novedades');
-      }
-      state.page = 1;
-      await Promise.all([loadVideos(), loadSyncStatus()]);
-    } catch (err) {
-      if (err?.status === 409) {
-        notifyToast('warning', 'Ya hay una sincronización en progreso en este momento.', 'En proceso');
-      } else {
-        notifyToast('error', err?.message || 'No se pudo sincronizar con TikTok.', 'Error de sincronización');
-      }
-    } finally {
-      state.isSyncing = false;
-      if (btnSync) btnSync.disabled = false;
-      if (btnSyncIcon) btnSyncIcon.classList.remove('animate-spin');
-      if (btnSyncLabel) btnSyncLabel.textContent = 'Actualizar nuevos';
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && cssFullscreenVideoId) {
+      exitCardFullscreenIfActive();
     }
-  }
+  });
 
-  // Event Listeners
+  // Search, sort & page size listeners
   if (searchInput) {
     searchInput.addEventListener('input', () => {
       const val = searchInput.value.trim();
@@ -673,6 +900,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (searchClearBtn) {
     searchClearBtn.addEventListener('click', () => {
+      clearTimeout(searchDebounceTimer);
       if (searchInput) searchInput.value = '';
       searchClearBtn.classList.add('hidden');
       state.search = '';
@@ -697,31 +925,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  if (btnSync) {
-    btnSync.addEventListener('click', () => triggerManualSync());
-  }
-
-  if (modalCloseBtn) {
-    modalCloseBtn.addEventListener('click', closeVideoModal);
-  }
-
-  if (modal) {
-    modal.addEventListener('click', e => {
-      if (e.target === modal) closeVideoModal();
-    });
-  }
-
-  if (modalReportBtn) {
-    modalReportBtn.addEventListener('click', reportCurrentVideoUnavailable);
-  }
-
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && modal?.classList.contains('open')) {
-      closeVideoModal();
-    }
-  });
-
-  // Inicialización
   loadVideos();
-  loadSyncStatus();
-});
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initTiktokShowcase);
+  } else {
+    initTiktokShowcase();
+  }
+}

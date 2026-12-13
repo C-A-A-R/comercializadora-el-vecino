@@ -34,40 +34,123 @@ const ProductApi = {
   },
 
   /**
-   * Obtiene la lista de productos desde el backend Django
-   * Soporta filtrado por categoría, búsqueda, ordenamiento y destacados.
+   * Construye los parámetros de consulta para /products/ de forma uniforme
+   */
+  _buildProductParams(filters = {}) {
+    const params = {};
+    if (filters.page) {
+      params.page = String(filters.page);
+    }
+    const pageSize = filters.page_size ?? filters.pageSize;
+    if (pageSize) {
+      params.page_size = String(pageSize);
+    }
+    if (filters.category && filters.category !== 'all' && filters.category !== 'todas') {
+      params.category = filters.category;
+    }
+    const subCategory = filters.sub_category ?? filters.subcategory ?? filters.subcat;
+    if (subCategory && subCategory !== 'all' && subCategory !== 'todas') {
+      params.sub_category = subCategory;
+    }
+    if (filters.brand && filters.brand !== 'all') {
+      params.brand = filters.brand;
+    }
+    if (filters.search && String(filters.search).trim()) {
+      params.search = String(filters.search).trim();
+    }
+    if (filters.is_feature_product || filters.featuredOnly) {
+      params.is_feature_product = 'true';
+    }
+    if (filters.ordering && filters.ordering !== 'default') {
+      params.ordering = filters.ordering;
+    }
+    return params;
+  },
+
+  _normalizeProductsList(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList.map(p => (window.Api?.normalizeProduct ? window.Api.normalizeProduct(p) : p));
+  },
+
+  /**
+   * Obtiene una página de productos y los metadatos de paginación del backend Django
+   * Soporta page, page_size, category, sub_category, brand, search, featured y ordering.
+   */
+  async getProductsPaginated(filters = {}) {
+    const requestedPage = Math.max(1, Number(filters.page) || 1);
+    const requestedPageSize = Math.max(1, Number(filters.page_size ?? filters.pageSize) || 12);
+
+    try {
+      const params = this._buildProductParams({
+        ...filters,
+        page: requestedPage,
+        page_size: requestedPageSize
+      });
+      const response = await this._get('/products/', params);
+
+      const pagination = window.Api?.extractPagination
+        ? window.Api.extractPagination(response, requestedPage, requestedPageSize)
+        : {
+            total_items: Array.isArray(response?.results) ? (response.total_items ?? response.count ?? response.results.length) : 0,
+            total_pages: Math.max(1, Number(response?.total_pages ?? 1)),
+            current_page: Number(response?.current_page ?? requestedPage),
+            page_size: Number(response?.page_size ?? requestedPageSize),
+            next: response?.next || null,
+            previous: response?.previous || null,
+            results: Array.isArray(response?.results) ? response.results : (Array.isArray(response) ? response : [])
+          };
+
+      const normalizedResults = this._normalizeProductsList(pagination.results);
+
+      const isUnfiltered = !params.category && !params.sub_category && !params.brand && !params.search && !params.is_feature_product;
+      if (isUnfiltered && window.Storage && typeof window.Storage.saveProducts === 'function' && normalizedResults.length > 0) {
+        window.Storage.saveProducts(normalizedResults);
+      }
+
+      return {
+        ...pagination,
+        results: normalizedResults
+      };
+    } catch (error) {
+      console.error('[ProductApi] Error al obtener página de productos del backend:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Obtiene la lista de productos desde el backend Django (retrocompatible)
+   * Soporta filtrado por categoría, subcategoría, marca, búsqueda, ordenamiento y destacados.
    */
   async getProducts(filters = {}) {
+    try {
+      const pageData = await this.getProductsPaginated({
+        page: filters.page || 1,
+        page_size: filters.page_size ?? filters.pageSize ?? 60,
+        ...filters
+      });
+      return pageData.results;
+    } catch (error) {
+      console.error('[ProductApi] Error al obtener productos del backend:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Obtiene metadatos globales del catálogo (categorías, subcategorías, marcas y conteos reales)
+   */
+  async getFiltersMetadata(filters = {}) {
     try {
       const params = {};
       if (filters.category && filters.category !== 'all' && filters.category !== 'todas') {
         params.category = filters.category;
       }
-      if (filters.brand && filters.brand !== 'all') {
-        params.brand = filters.brand;
+      const subCategory = filters.sub_category ?? filters.subcategory ?? filters.subcat;
+      if (subCategory && subCategory !== 'all' && subCategory !== 'todas') {
+        params.sub_category = subCategory;
       }
-      if (filters.search) {
-        params.search = filters.search;
-      }
-      if (filters.is_feature_product || filters.featuredOnly) {
-        params.is_feature_product = 'true';
-      }
-      if (filters.ordering) {
-        params.ordering = filters.ordering;
-      }
-
-      const response = await this._get('/products/', params);
-      const rawProducts = window.Api?.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
-      const products = rawProducts.map(p => window.Api?.normalizeProduct ? window.Api.normalizeProduct(p) : p);
-
-      // Guardar en Storage para disponibilidad reactiva del Navbar, Carrito y Modal
-      if (window.Storage && typeof window.Storage.saveProducts === 'function' && products.length > 0) {
-        window.Storage.saveProducts(products);
-      }
-
-      return products;
+      return await this._get('/products/filters-metadata/', params);
     } catch (error) {
-      console.error('[ProductApi] Error al obtener productos del backend:', error);
+      console.warn('[ProductApi] Error al obtener metadatos de filtros del backend:', error);
       throw error;
     }
   },
@@ -91,20 +174,46 @@ const ProductApi = {
   /**
    * Obtiene la lista de categorías registradas en el backend
    */
-  async getCategories() {
+  async getCategories(params = {}) {
     try {
-      const response = await this._get('/categories/');
+      const response = await this._get('/categories/', { page_size: 60, ...params });
       const rawCategories = window.Api?.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
       const categories = rawCategories.map(c => window.Api?.normalizeCategory ? window.Api.normalizeCategory(c) : c);
 
       // Cachear categorías para uso transversal
-      if (window.Storage && typeof window.Storage.setItem === 'function') {
+      if (!params.search && window.Storage && typeof window.Storage.setItem === 'function') {
         window.Storage.setItem('el_vecino_categories_cache', JSON.stringify(categories));
       }
 
       return categories;
     } catch (error) {
       console.error('[ProductApi] Error al obtener categorías del backend:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Obtiene las subcategorías registradas en el backend
+   */
+  async getSubcategories(filters = {}) {
+    try {
+      const params = { page_size: 60 };
+      if (filters.category && filters.category !== 'all' && filters.category !== 'todas') {
+        params.category = filters.category;
+      }
+      if (filters.search && String(filters.search).trim()) {
+        params.search = String(filters.search).trim();
+      }
+      const response = await this._get('/subcategories/', params);
+      const rawSubcats = window.Api?.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
+      return rawSubcats.map(s => ({
+        ...s,
+        id: s.id,
+        name: s.sub_category_name || s.name || 'Subcategoría',
+        sub_category_name: s.sub_category_name || s.name
+      }));
+    } catch (error) {
+      console.error('[ProductApi] Error al obtener subcategorías del backend:', error);
       throw error;
     }
   },

@@ -27,12 +27,13 @@ class Category(BaseModel):
         super().save(*args, **kwargs)
 
 class SubCategory(BaseModel):
-    """Modelo para representar las Sub Categorías de productos."""
-    categories = models.ManyToManyField(
+    """Modelo para representar las Sub Categorías (cada subcategoría pertenece a una única categoría)."""
+
+    category = models.ForeignKey(
         Category,
+        on_delete=models.CASCADE,
         related_name='sub_categories',
-        verbose_name='Categorías',
-        blank=True
+        verbose_name='Categoría',
     )
     sub_category_name = models.CharField('Nombre de Sub Categoría', max_length=150, unique=True)
     description = models.TextField('Descripción', null=True, blank=True)
@@ -44,6 +45,8 @@ class SubCategory(BaseModel):
         ordering = ['sub_category_name']
 
     def __str__(self):
+        if self.category_id:
+            return f"{self.sub_category_name} ({self.category.category_name})"
         return self.sub_category_name
 
     def save(self, *args, **kwargs):
@@ -55,17 +58,11 @@ class SubCategory(BaseModel):
 class Product(BaseModel):
     """Modelo para representar los Productos."""
 
-    categories = models.ManyToManyField(
-        Category,
-        related_name='products',
-        verbose_name='Categorías',
-        blank=True
-    )
     sub_categories = models.ManyToManyField(
         SubCategory,
         related_name='products',
         verbose_name='Sub Categorías',
-        blank=True
+        blank=False
     )
     product_name = models.CharField('Nombre del Producto', max_length=200)
     brand = models.CharField('Marca', max_length=150, null=True, blank=True)
@@ -90,9 +87,25 @@ class Product(BaseModel):
         ordering = ['product_name']
 
     @property
+    def categories(self):
+        """Retorna las categorías activas derivadas a través de las subcategorías del producto."""
+        if not self.pk:
+            return Category.objects.none()
+        return Category.objects.filter(
+            is_deleted=False,
+            sub_categories__products=self,
+            sub_categories__is_deleted=False,
+        ).distinct()
+
+    @property
     def category(self):
-        """Retorna la primera categoría asignada para mantener compatibilidad hacia atrás."""
-        return self.categories.first()
+        """Retorna la categoría principal derivada de la subcategoría del producto."""
+        if not self.pk:
+            return None
+        first_sub = self.sub_categories.filter(is_deleted=False).select_related('category').first()
+        if first_sub and first_sub.category and not getattr(first_sub.category, 'is_deleted', False):
+            return first_sub.category
+        return None
 
     def save(self, *args, **kwargs):
         if self.product_image:

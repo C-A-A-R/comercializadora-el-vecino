@@ -678,7 +678,7 @@ const Navbar = {
   },
 
   /**
-   * Inicializa la búsqueda en vivo en productos, categorías, subcategorías y combos
+   * Inicializa la búsqueda en vivo en todo el catálogo registrado en el backend
    */
   initSearch(rootPrefix) {
     const bindSearchInput = (inputId, clearId, dropdownId) => {
@@ -696,17 +696,28 @@ const Navbar = {
         }
 
         if (query.length < 2) {
+          clearTimeout(debounceTimer);
           dropdown.style.display = 'none';
           dropdown.innerHTML = '';
           return;
         }
 
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          const results = this.executeSearch(query);
+        dropdown.innerHTML = `
+          <div class="search-empty-state">
+            <span class="material-symbols-outlined search-empty-icon animate-spin">progress_activity</span>
+            <p class="search-empty-text">Buscando <strong>"${this.escapeHTML(query)}"</strong> en todo el catálogo...</p>
+          </div>
+        `;
+        dropdown.style.display = 'block';
+
+        debounceTimer = setTimeout(async () => {
+          const results = await this.executeSearch(query);
+          if (!results) return;
+          if (input.value.trim() !== query) return;
           dropdown.innerHTML = this.renderDropdownHTML(results, rootPrefix);
           dropdown.style.display = 'block';
-        }, 150);
+        }, 220);
       };
 
       input.addEventListener('input', handleSearch);
@@ -718,6 +729,7 @@ const Navbar = {
 
       if (clearBtn) {
         clearBtn.addEventListener('click', () => {
+          clearTimeout(debounceTimer);
           input.value = '';
           clearBtn.style.display = 'none';
           dropdown.style.display = 'none';
@@ -728,6 +740,7 @@ const Navbar = {
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
+          clearTimeout(debounceTimer);
           const query = input.value.trim();
           if (!query) return;
 
@@ -744,71 +757,114 @@ const Navbar = {
   },
 
   /**
-   * Ejecuta la búsqueda sobre productos, categorías, subcategorías y combos
+   * Helper para consultar un endpoint del backend desde el buscador global del Navbar
    */
-  executeSearch(query) {
+  async _fetchSearchEndpoint(endpoint, params = {}) {
+    if (window.Api && typeof window.Api.get === 'function') {
+      return await window.Api.get(endpoint, params);
+    }
+    const apiBase = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+    const qs = Object.keys(params).length ? `?${new URLSearchParams(params).toString()}` : '';
+    const res = await fetch(`${apiBase}${endpoint}${qs}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  },
+
+  /**
+   * Ejecuta la búsqueda directamente en el backend sobre todos los productos, categorías y subcategorías
+   */
+  async executeSearch(query) {
+    const reqSeq = (this._searchRequestSeq || 0) + 1;
+    this._searchRequestSeq = reqSeq;
     const q = query.toLowerCase();
 
-    // 1. Obtener productos disponibles desde backend / almacenamiento reactivo
-    let products = [];
-    if (window.Storage?.getProducts) {
-      products = window.Storage.getProducts();
-    } else if (window.currentProductsList) {
-      products = window.currentProductsList;
+    let matchedProducts = [];
+    let matchedCategories = [];
+    let matchedSubcategories = [];
+    let backendAvailable = false;
+
+    const extract = (res) => (
+      window.Api?.extractResults
+        ? window.Api.extractResults(res)
+        : (res?.results || res?.data || (Array.isArray(res) ? res : []))
+    );
+
+    const [prodRes, catRes, subRes] = await Promise.allSettled([
+      this._fetchSearchEndpoint('/products/', { search: query, page: '1', page_size: '6' }),
+      this._fetchSearchEndpoint('/categories/', { search: query, page: '1', page_size: '4' }),
+      this._fetchSearchEndpoint('/subcategories/', { search: query, page: '1', page_size: '4' })
+    ]);
+
+    if (reqSeq !== this._searchRequestSeq) {
+      return null;
     }
-    products = products.map(p => (window.Api?.normalizeProduct ? window.Api.normalizeProduct(p) : p));
 
-    // 2. Obtener categorías desde backend / caché reactivo
-    let categories = [];
-    try {
-      const cached = localStorage.getItem('el_vecino_categories_cache');
-      if (cached) categories = JSON.parse(cached);
-    } catch (e) {}
-    if (!categories.length && window.currentCategoriesList) {
-      categories = window.currentCategoriesList;
+    if (prodRes.status === 'fulfilled') {
+      backendAvailable = true;
+      matchedProducts = extract(prodRes.value)
+        .map(p => (window.Api?.normalizeProduct ? window.Api.normalizeProduct(p) : p))
+        .slice(0, 6);
     }
 
-    // 3. Obtener subcategorías extraídas de los productos
-    const subcatSet = new Set();
-    products.forEach(p => {
-      if (p.subcategory) subcatSet.add(p.subcategory);
-    });
-    const subcategories = Array.from(subcatSet).map(name => ({ id: name, name }));
+    if (catRes.status === 'fulfilled') {
+      backendAvailable = true;
+      matchedCategories = extract(catRes.value)
+        .map(c => (window.Api?.normalizeCategory ? window.Api.normalizeCategory(c) : c))
+        .slice(0, 4);
+    }
 
-    // 4. Obtener combos desde backend
-    const combos = window.backendCombos || [];
+    if (subRes.status === 'fulfilled') {
+      backendAvailable = true;
+      matchedSubcategories = extract(subRes.value)
+        .map(s => ({
+          ...s,
+          id: s.id,
+          name: s.sub_category_name || s.name
+        }))
+        .slice(0, 4);
+    }
 
-    // Filtrar Productos
-    const matchedProducts = products.filter(p => {
-      return (
+    // Fallback a caché local únicamente si las peticiones al backend fallaron por red
+    if (!backendAvailable) {
+      let cachedProducts = [];
+      if (window.Storage?.getProducts) {
+        cachedProducts = window.Storage.getProducts();
+      } else if (window.currentProductsList) {
+        cachedProducts = window.currentProductsList;
+      }
+      cachedProducts = cachedProducts.map(p => (window.Api?.normalizeProduct ? window.Api.normalizeProduct(p) : p));
+
+      matchedProducts = cachedProducts.filter(p => (
         (p.name && p.name.toLowerCase().includes(q)) ||
         (p.sku && p.sku.toLowerCase().includes(q)) ||
         (p.brand && p.brand.toLowerCase().includes(q)) ||
         (p.subcategory && p.subcategory.toLowerCase().includes(q)) ||
-        (p.description && p.description.toLowerCase().includes(q)) ||
-        (p.summary && p.summary.toLowerCase().includes(q))
-      );
-    }).slice(0, 4);
+        (p.description && p.description.toLowerCase().includes(q))
+      )).slice(0, 4);
 
-    // Filtrar Categorías
-    const matchedCategories = categories.filter(c => {
-      if (c.id === 'todas') return false;
-      const catName = c.name || c.category_name || '';
-      return catName.toLowerCase().includes(q) || (c.id && c.id.toLowerCase().includes(q));
-    }).slice(0, 3);
+      let cachedCategories = [];
+      try {
+        const cached = localStorage.getItem('el_vecino_categories_cache');
+        if (cached) cachedCategories = JSON.parse(cached);
+      } catch (e) {}
+      if (!cachedCategories.length && window.currentCategoriesList) {
+        cachedCategories = window.currentCategoriesList;
+      }
 
-    // Filtrar Subcategorías
-    const matchedSubcategories = subcategories.filter(s => {
-      const subName = s.name || s.sub_category_name || '';
-      return subName.toLowerCase().includes(q) || (s.id && s.id.toLowerCase().includes(q));
-    }).slice(0, 3);
+      matchedCategories = cachedCategories.filter(c => {
+        if (c.id === 'todas') return false;
+        const catName = c.name || c.category_name || '';
+        return catName.toLowerCase().includes(q) || (c.id && String(c.id).toLowerCase().includes(q));
+      }).slice(0, 3);
+    }
 
-    // Filtrar Combos / Promociones
+    // Filtrar Combos / Promociones disponibles
+    const combos = window.backendCombos || [];
     const matchedCombos = combos.filter(cb => {
       const title = cb.title || cb.name || '';
       const sku = cb.sku || '';
       const tag = cb.tagline || '';
-      const summary = cb.summary || '';
+      const summary = cb.summary || cb.description || '';
       const hasItem = Array.isArray(cb.items) && cb.items.some(it => it.name && it.name.toLowerCase().includes(q));
       return (
         title.toLowerCase().includes(q) ||

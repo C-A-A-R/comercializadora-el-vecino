@@ -1,38 +1,35 @@
 /**
  * api.js - Centralized HTTP client with automatic JWT Bearer injection,
  * error handling, and direct connection to the Django REST API backend.
- * Conexión exclusiva al backend (sin datos simulados / mocks).
+ * Compatible con módulos ES (new Api() / import) y llamadas globales/estáticas previas.
  */
 
-const Api = {
+export class Api {
   get baseUrl() {
     return window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api';
-  },
+  }
 
   getToken() {
     if (window.Storage && typeof window.Storage.getToken === 'function') {
       return window.Storage.getToken();
     }
     return localStorage.getItem('el_vecino_jwt_token');
-  },
+  }
 
   setToken(token) {
     if (window.Storage && typeof window.Storage.setToken === 'function') {
       return window.Storage.setToken(token);
     }
     localStorage.setItem('el_vecino_jwt_token', token);
-  },
+  }
 
   removeToken() {
     if (window.Storage && typeof window.Storage.removeToken === 'function') {
       return window.Storage.removeToken();
     }
     localStorage.removeItem('el_vecino_jwt_token');
-  },
+  }
 
-  /**
-   * Builds request headers with JWT authorization and Content-Type
-   */
   getHeaders(customHeaders = {}, endpoint = '') {
     const headers = {
       'Content-Type': 'application/json',
@@ -40,18 +37,17 @@ const Api = {
       ...customHeaders
     };
 
-    const isAuthEndpoint = typeof endpoint === 'string' && (endpoint.includes('/auth/login') || endpoint.includes('/auth/register'));
+    const isAuthEndpoint =
+      typeof endpoint === 'string' &&
+      (endpoint.includes('/auth/login') || endpoint.includes('/auth/register'));
     const token = this.getToken();
     if (token && !isAuthEndpoint) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
     return headers;
-  },
+  }
 
-  /**
-   * Helper to build fully qualified URLs supporting Django REST Framework trailing slashes
-   */
   buildUrl(endpoint) {
     if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
       return endpoint;
@@ -65,11 +61,8 @@ const Api = {
       normalizedPath += '/';
     }
     return `${base}${normalizedPath}${search ? `?${search}` : ''}`;
-  },
+  }
 
-  /**
-   * Main request executor
-   */
   async request(endpoint, options = {}) {
     const url = this.buildUrl(endpoint);
     const headers = this.getHeaders(options.headers, endpoint);
@@ -82,9 +75,10 @@ const Api = {
     try {
       const response = await fetch(url, config);
 
-      // Manejo de expiración o token inválido (401 Unauthorized)
       if (response.status === 401) {
-        const errorData = await response.json().catch(() => ({ message: 'Credenciales inválidas o sesión expirada.' }));
+        const errorData = await response.json().catch(() => ({
+          message: 'Credenciales inválidas o sesión expirada.'
+        }));
         if (!endpoint.includes('/auth/login')) {
           console.warn('[Api] Sesión expirada o no autorizada (401).');
           this.removeToken();
@@ -96,7 +90,9 @@ const Api = {
       }
 
       if (response.status === 403) {
-        const errorData = await response.json().catch(() => ({ message: 'No tienes permisos para realizar esta acción.' }));
+        const errorData = await response.json().catch(() => ({
+          message: 'No tienes permisos para realizar esta acción.'
+        }));
         window.dispatchEvent(new CustomEvent('auth:forbidden', { detail: { url } }));
         const err = new Error(errorData.message || 'No tienes permisos para realizar esta acción.');
         err.isForbidden = true;
@@ -104,14 +100,20 @@ const Api = {
       }
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ message: response.statusText }));
-        const err = new Error(errorData.detail || errorData.message || errorData.error || `Error del servidor: ${response.status}`);
+        const errorData = await response.json().catch(() => ({
+          message: response.statusText
+        }));
+        const err = new Error(
+          errorData.detail ||
+          errorData.message ||
+          errorData.error ||
+          `Error del servidor: ${response.status}`
+        );
         err.status = response.status;
         err.data = errorData;
         throw err;
       }
 
-      // Si no hay contenido (ej: 204 No Content)
       if (response.status === 204) {
         return { success: true };
       }
@@ -124,7 +126,7 @@ const Api = {
       console.error(`[Api] Error de conexión con el backend ("${url}"):`, networkError.message);
       throw networkError;
     }
-  },
+  }
 
   async get(endpoint, params = {}, options = {}) {
     let url = endpoint;
@@ -133,11 +135,36 @@ const Api = {
       url += (url.includes('?') ? '&' : '?') + query;
     }
     return this.request(url, { ...options, method: 'GET' });
-  },
+  }
 
-  /**
-   * Helper para extraer lista de resultados de respuestas de DRF paginadas o directas
-   */
+  async post(endpoint, body = {}, options = {}) {
+    return this.request(endpoint, {
+      ...options,
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
+  }
+
+  async put(endpoint, body = {}, options = {}) {
+    return this.request(endpoint, {
+      ...options,
+      method: 'PUT',
+      body: JSON.stringify(body)
+    });
+  }
+
+  async patch(endpoint, body = {}, options = {}) {
+    return this.request(endpoint, {
+      ...options,
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    });
+  }
+
+  async delete(endpoint, options = {}) {
+    return this.request(endpoint, { ...options, method: 'DELETE' });
+  }
+
   extractResults(response) {
     if (!response) return [];
     if (Array.isArray(response)) return response;
@@ -145,11 +172,8 @@ const Api = {
     if (Array.isArray(response.data)) return response.data;
     if (response.data && Array.isArray(response.data.results)) return response.data.results;
     return [];
-  },
+  }
 
-  /**
-   * Helper para extraer metadatos de paginación estándar de DRF (StandardResultsSetPagination)
-   */
   extractPagination(response, fallbackPage = 1, fallbackPageSize = 12) {
     const results = this.extractResults(response);
     return {
@@ -161,12 +185,8 @@ const Api = {
       previous: response?.previous || null,
       results
     };
-  },
+  }
 
-  /**
-   * Normalizador universal de productos para asegurar compatibilidad backend Django <-> componentes UI.
-   * Utiliza únicamente datos reales del backend sin enriquecimiento ni imágenes simuladas.
-   */
   normalizeProduct(p) {
     if (!p) return null;
     const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
@@ -174,21 +194,24 @@ const Api = {
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
     }
-    // Si tiene color_images o angle_images, usar la primera si product_image no está presente
     if (!img && Array.isArray(p.color_images) && p.color_images.length && p.color_images[0].color_image) {
       const cImg = p.color_images[0].color_image;
       img = cImg.startsWith('/media/') ? `${baseMedia}${cImg}` : cImg;
     }
-    if (!img && Array.isArray(p.angle_images) && p.angle_images.length && p.angle_images[0].angle_image) {
-      const aImg = p.angle_images[0].angle_image;
-      img = aImg.startsWith('/media/') ? `${baseMedia}${aImg}` : aImg;
+    if (!img && Array.isArray(p.angle_images) && p.angle_images.length) {
+      const aImg = p.angle_images[0].image || p.angle_images[0].angle_image || '';
+      if (aImg) {
+        img = aImg.startsWith('/media/') ? `${baseMedia}${aImg}` : aImg;
+      }
     }
     if (!img) {
       img = '';
     }
 
     const priceNum = typeof p.price === 'string' ? parseFloat(p.price) : (Number(p.price) || 0);
-    const origPriceNum = p.original_price ? (typeof p.original_price === 'string' ? parseFloat(p.original_price) : Number(p.original_price)) : (p.originalPrice ? Number(p.originalPrice) : null);
+    const origPriceNum = p.original_price
+      ? (typeof p.original_price === 'string' ? parseFloat(p.original_price) : Number(p.original_price))
+      : (p.originalPrice ? Number(p.originalPrice) : null);
 
     let specs = Array.isArray(p.specs) ? p.specs : [];
     if (!specs.length && Array.isArray(p.features)) {
@@ -198,6 +221,10 @@ const Api = {
     const firstCat = Array.isArray(p.categories_detail) && p.categories_detail.length ? p.categories_detail[0] : null;
     const catName = firstCat?.category_name || p.categoryName || p.category || 'General';
     const catId = firstCat?.id || (Array.isArray(p.categories) && p.categories[0]) || p.category || '';
+
+    const firstSubCat = Array.isArray(p.sub_categories_detail) && p.sub_categories_detail.length ? p.sub_categories_detail[0] : null;
+    const subCategoryName = firstSubCat?.sub_category_name || p.subcategory || '';
+    const subCategoryId = firstSubCat?.id || (Array.isArray(p.sub_categories) && p.sub_categories[0]) || p.sub_category || '';
 
     return {
       ...p,
@@ -212,6 +239,10 @@ const Api = {
       category: catId,
       categoryName: catName,
       categories_detail: p.categories_detail || (firstCat ? [firstCat] : []),
+      subcategory: subCategoryName,
+      sub_category: subCategoryId,
+      sub_categories: p.sub_categories || [],
+      sub_categories_detail: p.sub_categories_detail || (firstSubCat ? [firstSubCat] : []),
       brand: p.brand || '',
       capacity: p.capacity || '',
       voltage: p.voltage || '',
@@ -221,7 +252,7 @@ const Api = {
       security: p.security || '',
       weight: p.weight,
       weight_type: p.weight_type || '',
-      specs: specs,
+      specs,
       features: p.features || [],
       color_images: p.color_images || [],
       angle_images: p.angle_images || [],
@@ -235,12 +266,8 @@ const Api = {
       summary: p.summary || p.description || '',
       warranty: p.warranty || ''
     };
-  },
+  }
 
-  /**
-   * Normalizador universal de categorías.
-   * Utiliza únicamente datos del backend sin imágenes externas mockeadas.
-   */
   normalizeCategory(c) {
     if (!c) return null;
     const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
@@ -264,12 +291,8 @@ const Api = {
       icon: c.icon || 'inventory_2',
       count: c.count || c.products_count || ''
     };
-  },
+  }
 
-  /**
-   * Normalizador universal de promociones y combos.
-   * Utiliza únicamente imágenes y datos provistos por los modelos de Django.
-   */
   normalizePromotion(pr) {
     if (!pr) return null;
     const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
@@ -281,7 +304,6 @@ const Api = {
     const isDiscount = Boolean(pr.discounted_type || Array.isArray(pr.promotion_products));
 
     if (isDiscount) {
-      // CASO: PROMOCIÓN CON DESCUENTO / REBAJA DE PRODUCTO INDIVIDUAL
       const promoProducts = Array.isArray(pr.promotion_products) ? pr.promotion_products : [];
       const firstProd = promoProducts.length > 0 ? promoProducts[0] : null;
 
@@ -333,9 +355,9 @@ const Api = {
         tagline: pr.description || '',
         promoPrice: promotionalPrice,
         price: promotionalPrice,
-        originalPrice: originalPrice,
-        saving: saving,
-        items: items,
+        originalPrice,
+        saving,
+        items,
         badge: badgeText,
         badgeColor: 'neon-cyan',
         sku: firstProd?.product ? `PRD-00${firstProd.product}` : `DCT-${pr.id}`,
@@ -345,37 +367,39 @@ const Api = {
       };
     }
 
-    // CASO: COMBO (GRUPO DE PRODUCTOS)
-    const items = Array.isArray(pr.combo_products) ? pr.combo_products.map(cp => {
-      let cpImg = cp.product_image || '';
-      if (cpImg && cpImg.startsWith('/media/')) cpImg = `${baseMedia}${cpImg}`;
-      return {
-        id: cp.product,
-        name: cp.product_name || 'Equipo del Combo',
-        price: cp.product_price || 0,
-        quantity: cp.quantity || 1,
-        image: cpImg || '',
-        icon: 'package_2'
-      };
-    }) : (Array.isArray(pr.items) ? pr.items : []);
+    const items = Array.isArray(pr.combo_products)
+      ? pr.combo_products.map(cp => {
+          let cpImg = cp.product_image || '';
+          if (cpImg && cpImg.startsWith('/media/')) cpImg = `${baseMedia}${cpImg}`;
+          return {
+            id: cp.product,
+            name: cp.product_name || 'Equipo del Combo',
+            price: cp.product_price || 0,
+            quantity: cp.quantity || 1,
+            image: cpImg || '',
+            icon: 'package_2'
+          };
+        })
+      : (Array.isArray(pr.items) ? pr.items : []);
 
     if (!img) {
       const itemWithImg = items.find(i => i.image);
-      if (itemWithImg) {
-        img = itemWithImg.image;
-      } else {
-        img = '';
-      }
+      img = itemWithImg ? itemWithImg.image : '';
     }
 
-    // Si algún item no tiene imagen directa, asignarle la imagen del combo si existe
     items.forEach(i => {
       if (!i.image) i.image = img || '';
     });
 
-    const promoPrice = typeof pr.price === 'string' ? parseFloat(pr.price) : (Number(pr.promoPrice || pr.price) || 0);
-    const origPrice = pr.original_total_price ? parseFloat(pr.original_total_price) : (pr.originalPrice ? parseFloat(pr.originalPrice) : 0);
-    const saving = pr.savings ? parseFloat(pr.savings) : (pr.saving ? parseFloat(pr.saving) : Math.max(0, origPrice - promoPrice));
+    const promoPrice = typeof pr.price === 'string'
+      ? parseFloat(pr.price)
+      : (Number(pr.promoPrice || pr.price) || 0);
+    const origPrice = pr.original_total_price
+      ? parseFloat(pr.original_total_price)
+      : (pr.originalPrice ? parseFloat(pr.originalPrice) : 0);
+    const saving = pr.savings
+      ? parseFloat(pr.savings)
+      : (pr.saving ? parseFloat(pr.saving) : Math.max(0, origPrice - promoPrice));
 
     return {
       ...pr,
@@ -386,11 +410,11 @@ const Api = {
       title: pr.name || pr.title || 'Combo Promocional',
       name: pr.name || pr.title,
       description: pr.description || '',
-      promoPrice: promoPrice,
+      promoPrice,
       price: promoPrice,
       originalPrice: origPrice,
-      saving: saving,
-      items: items,
+      saving,
+      items,
       badge: pr.badge || (pr.savings_percentage ? `${pr.savings_percentage}% AHORRO` : 'COMBO ESTRELLA'),
       badgeColor: pr.badgeColor || 'neon-magenta',
       tagline: pr.description || '',
@@ -398,11 +422,8 @@ const Api = {
       image: img,
       icon: pr.icon || 'auto_awesome'
     };
-  },
+  }
 
-  /**
-   * Normalizador universal de videos de TikTok provenientes del backend Django (/api/tiktok/)
-   */
   normalizeTikTokVideo(v) {
     if (!v) return null;
 
@@ -442,7 +463,7 @@ const Api = {
       author_avatar_url: v.author_avatar_url || '',
       title: displayTitle,
       raw_title: rawTitle,
-      description: description,
+      description,
       video_url: videoUrl,
       embed_url: embedUrl,
       player_url: playerUrl,
@@ -463,40 +484,44 @@ const Api = {
       published_at: v.published_at || null,
       scraped_at: v.scraped_at || null
     };
-  },
+  }
 
-  async post(endpoint, body = {}, options = {}) {
-    return this.request(endpoint, {
-      ...options,
-      method: 'POST',
-      body: JSON.stringify(body)
-    });
-  },
+  // --- Alias estáticos para compatibilidad directa con código viejo: Api.get(...), Api.normalizeProduct(...), etc. ---
+  static _sharedInstance = null;
+  static get instance() {
+    if (!Api._sharedInstance) {
+      Api._sharedInstance = new Api();
+    }
+    return Api._sharedInstance;
+  }
 
-    async put(endpoint, body = {}, options = {}) {
-  return this.request(endpoint, {
-    ...options,
-    method: 'PUT',
-    body: JSON.stringify(body)
-  });
-},
-
-  async patch(endpoint, body = {}, options = {}) {
-  return this.request(endpoint, {
-    ...options,
-    method: 'PATCH',
-    body: JSON.stringify(body)
-  });
-},
-
-  async delete (endpoint, options = {}) {
-  return this.request(endpoint, { ...options, method: 'DELETE' });
+  static getToken() { return Api.instance.getToken(); }
+  static setToken(t) { return Api.instance.setToken(t); }
+  static removeToken() { return Api.instance.removeToken(); }
+  static getHeaders(h, ep) { return Api.instance.getHeaders(h, ep); }
+  static buildUrl(ep) { return Api.instance.buildUrl(ep); }
+  static request(ep, opt) { return Api.instance.request(ep, opt); }
+  static get(ep, params, opt) { return Api.instance.get(ep, params, opt); }
+  static post(ep, body, opt) { return Api.instance.post(ep, body, opt); }
+  static put(ep, body, opt) { return Api.instance.put(ep, body, opt); }
+  static patch(ep, body, opt) { return Api.instance.patch(ep, body, opt); }
+  static delete(ep, opt) { return Api.instance.delete(ep, opt); }
+  static extractResults(res) { return Api.instance.extractResults(res); }
+  static extractPagination(res, p, s) { return Api.instance.extractPagination(res, p, s); }
+  static normalizeProduct(p) { return Api.instance.normalizeProduct(p); }
+  static normalizeCategory(c) { return Api.instance.normalizeCategory(c); }
+  static normalizePromotion(pr) { return Api.instance.normalizePromotion(pr); }
+  static normalizeTikTokVideo(v) { return Api.instance.normalizeTikTokVideo(v); }
 }
-};
+
+export const api = Api.instance;
+export default Api;
 
 if (typeof window !== 'undefined') {
   window.Api = Api;
+  window.api = api;
 }
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = Api;
 }

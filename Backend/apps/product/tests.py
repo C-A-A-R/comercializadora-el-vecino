@@ -894,5 +894,94 @@ class ProductMissingEndpointsAndSearchTest(TestCase):
             self.assertIn(expected_path, paths)
 
 
+class CatalogPaginationSearchAndMetadataTest(TestCase):
+    """Verifica paginación de catálogo, búsqueda global en backend y endpoint filters-metadata."""
+
+    def setUp(self):
+        from apps.product.models import Category, SubCategory
+
+        self.client = APIClient()
+        self.cat_electro = Category.objects.create(category_name='Electrodomésticos')
+        self.cat_audio = Category.objects.create(category_name='Audio')
+        self.sub_freidoras = SubCategory.objects.create(sub_category_name='Freidoras')
+        self.sub_freidoras.categories.add(self.cat_electro)
+        self.sub_barras = SubCategory.objects.create(sub_category_name='Barras de Sonido')
+        self.sub_barras.categories.add(self.cat_audio)
+
+        for idx in range(14):
+            prod = Product.objects.create(
+                product_name=f'Equipo Catálogo {idx + 1}',
+                brand='Hamilton Beach' if idx % 2 == 0 else 'LG',
+                price=100 + idx,
+            )
+            prod.categories.add(self.cat_electro)
+            prod.sub_categories.add(self.sub_freidoras)
+
+        self.target_product = Product.objects.create(
+            product_name='Barra de Sonido Samsung Q990C Única',
+            brand='Samsung',
+            price=2500,
+        )
+        self.target_product.categories.add(self.cat_audio)
+        self.target_product.sub_categories.add(self.sub_barras)
+
+    def test_pagination_across_all_products(self):
+        page1 = self.client.get('/api/products/?page=1&page_size=12')
+        self.assertEqual(page1.status_code, 200)
+        d1 = page1.json()
+        self.assertEqual(d1['total_items'], 15)
+        self.assertEqual(d1['total_pages'], 2)
+        self.assertEqual(d1['current_page'], 1)
+        self.assertEqual(len(d1['results']), 12)
+        self.assertIn('sub_categories', d1['results'][0])
+        self.assertIn('sub_categories_detail', d1['results'][0])
+
+        page2 = self.client.get('/api/products/?page=2&page_size=12')
+        self.assertEqual(page2.status_code, 200)
+        d2 = page2.json()
+        self.assertEqual(d2['total_items'], 15)
+        self.assertEqual(d2['current_page'], 2)
+        self.assertEqual(len(d2['results']), 3)
+
+    def test_search_and_name_filters_search_entire_database(self):
+        search_res = self.client.get('/api/products/?search=Q990C')
+        self.assertEqual(search_res.status_code, 200)
+        self.assertEqual(search_res.json()['total_items'], 1)
+        self.assertEqual(search_res.json()['results'][0]['id'], self.target_product.id)
+
+        subcat_name_res = self.client.get('/api/products/?subcat=Barras%20de%20Sonido')
+        self.assertEqual(subcat_name_res.status_code, 200)
+        self.assertEqual(subcat_name_res.json()['total_items'], 1)
+        self.assertEqual(subcat_name_res.json()['results'][0]['id'], self.target_product.id)
+
+        cat_name_res = self.client.get('/api/products/?cat=Audio')
+        self.assertEqual(cat_name_res.status_code, 200)
+        self.assertEqual(cat_name_res.json()['total_items'], 1)
+
+    def test_filters_metadata_returns_global_and_scoped_counts(self):
+        res = self.client.get('/api/products/filters-metadata/')
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data['total_products'], 15)
+        self.assertEqual(data['filtered_products_count'], 15)
+        cats_by_name = {c['category_name']: c['products_count'] for c in data['categories']}
+        self.assertEqual(cats_by_name['Electrodomésticos'], 14)
+        self.assertEqual(cats_by_name['Audio'], 1)
+        brands_by_name = {b['name']: b['products_count'] for b in data['brands']}
+        self.assertEqual(brands_by_name['Hamilton Beach'], 7)
+        self.assertEqual(brands_by_name['LG'], 7)
+        self.assertEqual(brands_by_name['Samsung'], 1)
+
+        scoped = self.client.get(f'/api/products/filters-metadata/?category={self.cat_audio.id}')
+        self.assertEqual(scoped.status_code, 200)
+        sdata = scoped.json()
+        self.assertEqual(sdata['total_products'], 15)
+        self.assertEqual(sdata['filtered_products_count'], 1)
+        self.assertEqual(len(sdata['subcategories']), 1)
+        self.assertEqual(sdata['subcategories'][0]['sub_category_name'], 'Barras de Sonido')
+        self.assertEqual(sdata['subcategories'][0]['products_count'], 1)
+        self.assertEqual(sdata['brands'], [{'name': 'Samsung', 'value': 'Samsung', 'products_count': 1}])
+
+
 
 

@@ -15,27 +15,44 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at']
 
 class SubCategorySerializer(serializers.ModelSerializer):
-    """Serializador para el modelo SubCategory."""
+    """Serializador para el modelo SubCategory (relación N:1 hacia una única Category)."""
 
-    categories_detail = serializers.SerializerMethodField()
+    category = serializers.PrimaryKeyRelatedField(
+        queryset=Category.objects.filter(is_deleted=False)
+    )
+    category_name = serializers.CharField(source='category.category_name', read_only=True)
+    category_detail = CategorySerializer(source='category', read_only=True)
 
-    def get_categories_detail(self, obj):
-        active_categories = [c for c in obj.categories.all() if not getattr(c, 'is_deleted', False)]
-        return CategorySerializer(active_categories, many=True, context=self.context).data
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy') and 'category' not in data and 'categories' in data:
+            mutable = data.copy()
+            raw_cats = mutable.getlist('categories') if hasattr(mutable, 'getlist') else mutable.get('categories')
+            if isinstance(raw_cats, list):
+                if len(raw_cats) > 1:
+                    raise serializers.ValidationError({
+                        'category': 'Una subcategoría solo puede pertenecer a una única categoría.'
+                    })
+                if len(raw_cats) == 1:
+                    mutable['category'] = raw_cats[0]
+            elif raw_cats not in (None, ''):
+                mutable['category'] = raw_cats
+            data = mutable
+        return super().to_internal_value(data)
 
     class Meta:
         model = SubCategory
         fields = [
             'id',
-            'categories',
-            'categories_detail',
+            'category',
+            'category_name',
+            'category_detail',
             'sub_category_name',
             'description',
             'sub_category_image',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'categories_detail', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'category_name', 'category_detail', 'created_at', 'updated_at']
 
 
 class ProductFeatureSerializer(serializers.ModelSerializer):
@@ -171,11 +188,36 @@ class ProductViewLogSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'product', 'product_name', 'ip_address', 'created_at', 'updated_at']
 
 
-class ProductSerializer(serializers.ModelSerializer):
-    """Serializador para el modelo Product."""
+class SubCategorySummarySerializer(serializers.ModelSerializer):
+    """Serializador ligero de subcategoría para incrustar en ProductSerializer."""
 
-    categories_detail = CategorySerializer(source='categories', many=True, read_only=True)
-    category_detail = CategorySerializer(source='category', read_only=True)
+    category_name = serializers.CharField(source='category.category_name', read_only=True)
+
+    class Meta:
+        model = SubCategory
+        fields = ['id', 'category', 'category_name', 'sub_category_name', 'description', 'sub_category_image']
+
+
+class ProductSerializer(serializers.ModelSerializer):
+    """
+    Serializador para el modelo Product.
+    Requiere al menos una subcategoría al registrar; las categorías se derivan de las subcategorías.
+    """
+
+    sub_categories = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=SubCategory.objects.filter(is_deleted=False, category__is_deleted=False),
+        required=True,
+        allow_empty=False,
+        error_messages={
+            'required': 'Debe asignar al menos una subcategoría al registrar un producto.',
+            'empty': 'Debe asignar al menos una subcategoría al registrar un producto.',
+        },
+    )
+    sub_categories_detail = serializers.SerializerMethodField()
+    categories = serializers.SerializerMethodField()
+    categories_detail = serializers.SerializerMethodField()
+    category_detail = serializers.SerializerMethodField()
     features = serializers.SerializerMethodField()
     color_images = serializers.SerializerMethodField()
     angle_images = serializers.SerializerMethodField()
@@ -183,6 +225,63 @@ class ProductSerializer(serializers.ModelSerializer):
     positive_reviews_count = serializers.SerializerMethodField()
     has_complaints = serializers.SerializerMethodField()
     is_top_ranked = serializers.SerializerMethodField()
+
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            mutable = data.copy()
+            # Aceptar alias singular 'sub_category' -> 'sub_categories'
+            if 'sub_categories' not in mutable and mutable.get('sub_category') not in (None, ''):
+                val = mutable.get('sub_category')
+                if hasattr(mutable, 'setlist'):
+                    mutable.setlist('sub_categories', val if isinstance(val, list) else [val])
+                else:
+                    mutable['sub_categories'] = val if isinstance(val, list) else [val]
+            # Ignorar 'categories' si un cliente legado lo envía: la categoría deriva de la subcategoría
+            if 'categories' in mutable:
+                if hasattr(mutable, '_mutable'):
+                    mutable._mutable = True
+                mutable.pop('categories', None)
+            data = mutable
+        return super().to_internal_value(data)
+
+    def validate_sub_categories(self, value):
+        if not value:
+            raise serializers.ValidationError('Debe asignar al menos una subcategoría al producto.')
+        return value
+
+    def _get_active_subcategories(self, obj):
+        return [
+            s for s in obj.sub_categories.all()
+            if not getattr(s, 'is_deleted', False)
+            and getattr(s, 'category_id', None)
+            and not getattr(s.category, 'is_deleted', False)
+        ]
+
+    def _get_derived_categories(self, obj):
+        seen_ids = set()
+        derived = []
+        for sub in self._get_active_subcategories(obj):
+            cat = sub.category
+            if cat and cat.id not in seen_ids:
+                seen_ids.add(cat.id)
+                derived.append(cat)
+        return derived
+
+    def get_sub_categories_detail(self, obj):
+        active_subcategories = [s for s in obj.sub_categories.all() if not getattr(s, 'is_deleted', False)]
+        return SubCategorySummarySerializer(active_subcategories, many=True, context=self.context).data
+
+    def get_categories(self, obj):
+        return [cat.id for cat in self._get_derived_categories(obj)]
+
+    def get_categories_detail(self, obj):
+        return CategorySerializer(self._get_derived_categories(obj), many=True, context=self.context).data
+
+    def get_category_detail(self, obj):
+        derived = self._get_derived_categories(obj)
+        if not derived:
+            return None
+        return CategorySerializer(derived[0], context=self.context).data
 
     def get_features(self, obj):
         active_features = [f for f in obj.features.all() if not getattr(f, 'is_deleted', False)]
@@ -223,6 +322,8 @@ class ProductSerializer(serializers.ModelSerializer):
             'categories',
             'categories_detail',
             'category_detail',
+            'sub_categories',
+            'sub_categories_detail',
             'product_name',
             'brand',
             'capacity',
@@ -248,7 +349,8 @@ class ProductSerializer(serializers.ModelSerializer):
             'updated_at'
         ]
         read_only_fields = [
-            'id', 'total_views', 'sentiment_score', 'ranking_score',
+            'id', 'categories', 'categories_detail', 'category_detail', 'sub_categories_detail',
+            'total_views', 'sentiment_score', 'ranking_score',
             'negative_reviews_count', 'positive_reviews_count', 'has_complaints', 'is_top_ranked',
             'created_at', 'updated_at'
         ]

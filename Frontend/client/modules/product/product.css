@@ -246,7 +246,7 @@
   gap: 1.25rem;
 }
 
-@media (min-width: 641px) {
+@media (min-width: 768px) {
   .catalog-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 1.5rem;
@@ -257,4 +257,53 @@
   .catalog-grid {
     grid-template-columns: repeat(3, 1fr);
   }
+}
+
+/* ==========================================================================
+   Backend Pagination
+   ========================================================================== */
+.catalog-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.catalog-page-btn {
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid #E2E6EE;
+  background: #FFFFFF;
+  color: #1C1B1B;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.875rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.catalog-page-btn:hover:not(:disabled) {
+  border-color: #0800FF;
+  color: #0800FF;
+  transform: translateY(-1px);
+}
+
+.catalog-page-btn.active {
+  background: #0A0A0A;
+  border-color: #00F0FF;
+  color: #00F0FF;
+  box-shadow: 0 4px 14px rgba(8, 0, 255, 0.18);
+}
+
+.catalog-page-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }

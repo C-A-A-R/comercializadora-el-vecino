@@ -136,6 +136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   /**
+
    * Inicialización: carga del producto desde el backend
    */
   async function init() {
