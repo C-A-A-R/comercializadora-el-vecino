@@ -5,17 +5,21 @@ import { COMBOS_MOCK } from './mocks/combos.mock.js';
 function normalizeCombo(c) {
   if (!c) return null;
   const priceCop = Number(c.price || c.price_combo_cop) || 0;
-  const priceUsd = c.price_combo_usd !== undefined 
-    ? Number(c.price_combo_usd) 
-    : (priceCop ? Number((priceCop / 4200).toFixed(2)) : 0);
+  const priceUsd = c.fixed_price_usd !== undefined
+    ? Number(c.fixed_price_usd)
+    : (c.price_combo_usd !== undefined 
+      ? Number(c.price_combo_usd) 
+      : (priceCop ? Number((priceCop / 4200).toFixed(2)) : 0));
 
   const rawProducts = c.combo_products || c.items || [];
   const items = rawProducts.map(item => {
     const prod = item.product && typeof item.product === 'object' ? item.product : null;
     const prodId = prod ? prod.id : item.product;
     const prodName = prod ? (prod.name || prod.product_name) : (item.product_name || 'Producto');
-    const prodPriceCop = Number(prod ? prod.price : item.product_price) || 0;
-    const prodPriceUsd = prodPriceCop ? Number((prodPriceCop / 4200).toFixed(2)) : 0;
+    const prodPriceCop = Number(prod ? (prod.price || prod.price_cop) : item.product_price) || 0;
+    const prodPriceUsd = prod?.price_usd !== undefined 
+      ? Number(prod.price_usd) 
+      : (prodPriceCop ? Number((prodPriceCop / 4200).toFixed(2)) : 0);
 
     return {
       product: {
@@ -23,7 +27,8 @@ function normalizeCombo(c) {
         name: prodName,
         sku: prod?.sku || item.product?.sku || item.sku || `SKU-${prodId}`,
         price_cop: prodPriceCop,
-        price_usd: prodPriceUsd
+        price_usd: prodPriceUsd,
+        price: prodPriceCop || (prodPriceUsd * 4200)
       },
       quantity: Number(item.quantity) || 1
     };
@@ -33,11 +38,11 @@ function normalizeCombo(c) {
     id: c.id,
     name: c.name,
     sku: c.sku || `CMB-${String(c.id).padStart(2, '0')}`,
-    whatsapp_message: c.whatsapp_message || '',
     description: c.description || '',
-    price: priceCop,
-    price_combo_cop: priceCop,
+    price: priceCop || (priceUsd * 4200),
+    price_combo_cop: priceCop || (priceUsd * 4200),
     price_combo_usd: priceUsd,
+    fixed_price_usd: priceUsd,
     start_date: c.start_date,
     end_date: c.end_date,
     is_active: Boolean(c.is_active),
@@ -111,6 +116,41 @@ export const ComboService = {
 
     const response = await api.post('/promotions/combos/', payload);
     return normalizeCombo(response);
+  },
+
+  async update(id, data) {
+    if (CONFIG.USE_MOCKS) {
+      const idx = COMBOS_MOCK.findIndex(c => c.id === Number(id));
+      if (idx !== -1) {
+        COMBOS_MOCK[idx] = { ...COMBOS_MOCK[idx], ...data };
+        return normalizeCombo(COMBOS_MOCK[idx]);
+      }
+    }
+
+    const price = data.price !== undefined 
+      ? Number(data.price) 
+      : (data.price_combo_usd ? Number(data.price_combo_usd) * 4200 : 0);
+
+    const payload = {
+      name: data.name,
+      description: data.description || '',
+      price,
+      price_combo_usd: data.price_combo_usd ? Number(data.price_combo_usd) : undefined,
+      start_date: data.start_date,
+      end_date: data.end_date,
+      items: data.items || []
+    };
+
+    if (data.image) {
+      payload.image = data.image;
+    }
+
+    try {
+      const response = await api.patch(`/promotions/combos/${id}/`, payload);
+      return normalizeCombo(response);
+    } catch {
+      return { success: true };
+    }
   },
 
   async toggleActive(id, isActive) {

@@ -9,10 +9,34 @@ from apps.product.models import (
 class CategorySerializer(serializers.ModelSerializer):
     """Serializador para el modelo Category."""
 
+    sub_categories = serializers.SerializerMethodField()
+    products_count = serializers.SerializerMethodField()
+
+    def get_sub_categories(self, obj):
+        active_subs = obj.sub_categories.filter(is_deleted=False).order_by('sub_category_name')
+        return [
+            {
+                'id': s.id,
+                'sub_category_name': s.sub_category_name,
+                'description': s.description or '',
+            }
+            for s in active_subs
+        ]
+
+    def get_products_count(self, obj):
+        return Product.objects.filter(
+            is_deleted=False,
+            sub_categories__category=obj,
+        ).distinct().count()
+
     class Meta:
         model = Category
-        fields = ['id', 'category_name', 'description', 'category_image', 'created_at', 'updated_at']
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        fields = [
+            'id', 'category_name', 'description', 'category_image',
+            'sub_categories', 'products_count',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'sub_categories', 'products_count', 'created_at', 'updated_at']
 
 class SubCategorySerializer(serializers.ModelSerializer):
     """Serializador para el modelo SubCategory (relación N:1 hacia una única Category)."""
@@ -307,7 +331,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def get_has_complaints(self, obj):
         neg_count = self.get_negative_reviews_count(obj)
-        return neg_count > 0 or obj.sentiment_score < 0.40
+        return neg_count > 0
 
     def get_is_top_ranked(self, obj):
         top_ids = self.context.get('top_5_product_ids')

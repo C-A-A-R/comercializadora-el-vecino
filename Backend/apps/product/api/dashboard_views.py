@@ -88,9 +88,7 @@ class DashboardSummaryAPIView(APIView):
         if total_reviews > 0:
             satisfaction_percentage = round((positive_reviews / total_reviews) * 100, 1)
         else:
-            # Fallback al promedio de sentiment_score de los productos
-            avg_score = active_products.aggregate(avg=Avg('sentiment_score'))['avg'] or 0.5
-            satisfaction_percentage = round(avg_score * 100, 1)
+            satisfaction_percentage = 0.0
 
         # ── 4. El Producto Más Amado ──
         # Producto con mayor sentiment_score y al menos 1 review positiva,
@@ -137,12 +135,12 @@ class DashboardSummaryAPIView(APIView):
                 'image': p_img
             })
 
-        # Alertas de Reclamos: productos con reseñas negativas o muy bajo sentiment
+        # Alertas de Reclamos: únicamente productos que tienen reseñas negativas reales
         complaint_alerts = []
         products_with_complaints = active_products.annotate(
             neg_count=Count('reviews', filter=Q(reviews__sentiment_label='negative', reviews__is_deleted=False)),
             total_revs=Count('reviews', filter=Q(reviews__is_deleted=False))
-        ).filter(Q(neg_count__gt=0) | Q(sentiment_score__lt=0.40)).order_by('-neg_count', 'sentiment_score')[:5]
+        ).filter(neg_count__gt=0).order_by('-neg_count', 'sentiment_score')[:5]
 
         for p in products_with_complaints:
             latest_complaint = ProductReview.objects.filter(

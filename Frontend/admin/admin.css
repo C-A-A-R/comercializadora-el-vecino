@@ -100,6 +100,69 @@
   background: rgba(244, 246, 251, 0.5);
 }
 
+/* ==========================================================================
+   MODALES Y DIALOGS GLOBALES - CENTRADO MATEMÁTICO Y CORTINA 100%
+   ========================================================================== */
+dialog:not([open]) {
+  display: none !important;
+}
+
+dialog {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  max-width: min(94vw, 44rem) !important;
+  max-height: 90vh !important;
+  overflow-y: auto !important;
+  border: 1px solid #E2E6EE !important;
+  border-radius: 1.25rem !important;
+  background-color: #FFFFFF !important;
+  color: #0A0A0A !important;
+  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.4) !important;
+  z-index: 99999 !important;
+}
+
+dialog::backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  background-color: rgba(10, 10, 10, 0.70) !important;
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+  z-index: 99998 !important;
+}
+
+/* Soporte para tamaños específicos de diálogo */
+dialog.max-w-md { max-width: min(92vw, 28rem) !important; }
+dialog.max-w-lg { max-width: min(92vw, 32rem) !important; }
+dialog.max-w-xl { max-width: min(94vw, 36rem) !important; }
+dialog.max-w-2xl { max-width: min(94vw, 44rem) !important; }
+dialog.max-w-3xl { max-width: min(96vw, 48rem) !important; }
+
+/* Modal overlay para contenedores de tipo fixed div */
+.admin-modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  background: rgba(10, 10, 10, 0.70) !important;
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+  z-index: 99999 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 1rem !important;
+}
+
+
 /* Tooltips de analíticas y distintivos */
 .group\/tooltip {
   position: relative;

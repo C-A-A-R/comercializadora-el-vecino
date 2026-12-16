@@ -401,9 +401,8 @@ class CatalogPDFExportTest(TestCase):
 
     def test_export_pdf_page_count_structure(self):
         """
-        Verifica el cálculo de páginas del catálogo:
-        Portada (1) + Bloques de contenido (ceil(N / 4)) + Contraportada (1).
-        Con 6 productos (4 por página): 1 + 2 + 1 = 4 páginas.
+        Verifica portada, índice predeterminado y agrupación de productos sin categoría.
+        Con 6 productos (3 por página): 1 + 1 + 2 = 4 páginas.
         """
         from pypdf import PdfReader
         import io
@@ -419,8 +418,25 @@ class CatalogPDFExportTest(TestCase):
         self.assertEqual(response.status_code, 200)
 
         reader = PdfReader(io.BytesIO(response.content))
-        # 1 portada + 2 páginas de contenido (4 y 2 productos) + 1 contraportada = 4
+        # 1 portada + 1 índice + 2 páginas de productos (3 por página) = 4
         self.assertEqual(len(reader.pages), 4)
+
+    def test_export_pdf_uses_master_cover_without_overlay_text(self):
+        """La portada es la página 2 del maestro y conserva su diseño original."""
+        import io
+        from pypdf import PdfReader
+        from apps.product.services.catalog_pdf import DEFAULT_MASTER_PATH
+
+        self.assertTrue(DEFAULT_MASTER_PATH.is_file())
+        response = self.client.get('/api/catalog/export-pdf/?include_index=false')
+        self.assertEqual(response.status_code, 200)
+
+        reader = PdfReader(io.BytesIO(response.content))
+        cover = reader.pages[0]
+        cover_text = cover.extract_text() or ''
+        self.assertIn("PRODUCTOS", cover_text)
+        self.assertNotIn("CATÁLOGO DE PRODUCTOS", cover_text)
+        self.assertGreater(len(cover.images), 0)
 
     def test_export_pdf_with_filters(self):
         """Verifica que los filtros de URL (min_price, min_score, etc.) reduzcan los productos exportados."""
@@ -441,7 +457,7 @@ class CatalogPDFExportTest(TestCase):
             ranking_score=0.95
         )
 
-        # Filtrar por precio mínimo de $100 -> Solo 1 producto -> 1 portada + 1 página de contenido + 1 cierre = 3 páginas
+        # Un producto sin categoría produce portada, índice y una página de productos.
         response = self.client.get('/api/catalog/export-pdf/?min_price=100')
         self.assertEqual(response.status_code, 200)
 
@@ -449,7 +465,7 @@ class CatalogPDFExportTest(TestCase):
         self.assertEqual(len(reader.pages), 3)
 
     def test_export_pdf_empty_catalog(self):
-        """Un catálogo sin productos debe retornar solo Portada y Contraportada (2 páginas)."""
+        """Un catálogo vacío conserva la portada y la página de índice predeterminada."""
         from pypdf import PdfReader
         import io
 
@@ -458,6 +474,94 @@ class CatalogPDFExportTest(TestCase):
 
         reader = PdfReader(io.BytesIO(response.content))
         self.assertEqual(len(reader.pages), 2)
+
+    def test_export_pdf_category_sections_and_options(self):
+        """Incluye índice/abridor por defecto y permite exportar productos/precios específicos."""
+        import io
+        from pypdf import PdfReader
+        from apps.product.models import Category, SubCategory, ProductFeature
+
+        category = Category.objects.create(category_name="Refrigeración")
+        sub_category = SubCategory.objects.create(
+            category=category,
+            sub_category_name="Neveras"
+        )
+        selected_product = Product.objects.create(
+            product_name="Nevera elegida",
+            price=123.45
+        )
+        selected_product.sub_categories.add(sub_category)
+        ProductFeature.objects.create(
+            product=selected_product,
+            feature_name="Capacidad",
+            feature_value="300 litros"
+        )
+        excluded_product = Product.objects.create(
+            product_name="Producto no seleccionado",
+            price=99.00
+        )
+        excluded_product.sub_categories.add(sub_category)
+        other_category = Category.objects.create(category_name="Cocina")
+        other_sub_category = SubCategory.objects.create(
+            category=other_category,
+            sub_category_name="Freidoras"
+        )
+        other_product = Product.objects.create(
+            product_name="Producto de cocina",
+            price=75.00
+        )
+        other_product.sub_categories.add(other_sub_category)
+
+        response = self.client.get(
+            f'/api/catalog/export-pdf/?category_ids={category.id}'
+            f'&product_ids={selected_product.id}'
+        )
+        self.assertEqual(response.status_code, 200)
+        reader = PdfReader(io.BytesIO(response.content))
+        self.assertEqual(len(reader.pages), 4)  # portada + índice + abridor + productos
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        self.assertIn("Refrigeración", text)
+        self.assertIn("Nevera elegida", text)
+        self.assertIn("300 litros", text)
+        self.assertNotIn("123.45", text)
+        self.assertNotIn("Producto no seleccionado", text)
+        index_text = reader.pages[1].extract_text() or ""
+        header_text = reader.pages[2].extract_text() or ""
+        products_text = reader.pages[3].extract_text() or ""
+        self.assertIn("Refrigeración", index_text)
+        self.assertIn("....", index_text)
+        self.assertNotIn("Nevera elegida", index_text)
+        self.assertIn("Refrigeración", header_text)
+        self.assertNotIn("Nevera elegida", header_text)
+        self.assertGreater(len(reader.pages[2].images), 0)
+        self.assertIn("Nevera elegida", products_text)
+        self.assertNotIn("ÍNDICE DE CATEGORÍAS", products_text)
+        self.assertNotIn("Refrigeración", products_text)
+        self.assertGreater(len(reader.pages[3].images), 0)
+
+        response_excluding_category = self.client.get(
+            f'/api/catalog/export-pdf/?exclude_category_ids={category.id}'
+        )
+        text_excluding_category = "\n".join(
+            page.extract_text() or "" for page in PdfReader(io.BytesIO(response_excluding_category.content)).pages
+        )
+        self.assertIn("Producto de cocina", text_excluding_category)
+        self.assertNotIn("Nevera elegida", text_excluding_category)
+
+        response_with_prices = self.client.get(
+            f'/api/catalog/export-pdf/?product_ids={selected_product.id}'
+            '&include_prices=true&include_index=false&include_category_headers=false'
+        )
+        reader_with_prices = PdfReader(io.BytesIO(response_with_prices.content))
+        self.assertEqual(len(reader_with_prices.pages), 2)
+        text_with_prices = "\n".join(page.extract_text() or "" for page in reader_with_prices.pages)
+        self.assertIn("123.45", text_with_prices)
+        self.assertNotIn("ÍNDICE DE CATEGORÍAS", text_with_prices)
+        self.assertNotIn("Refrigeración", text_with_prices)
+
+    def test_export_pdf_rejects_invalid_catalog_options(self):
+        response = self.client.get('/api/catalog/export-pdf/?include_prices=maybe')
+        self.assertEqual(response.status_code, 400)
 
     def test_export_pdf_with_image_rendering(self):
         """Verifica que productos con imágenes no provoquen errores durante el renderizado ReportLab."""
@@ -981,7 +1085,4 @@ class CatalogPaginationSearchAndMetadataTest(TestCase):
         self.assertEqual(sdata['subcategories'][0]['sub_category_name'], 'Barras de Sonido')
         self.assertEqual(sdata['subcategories'][0]['products_count'], 1)
         self.assertEqual(sdata['brands'], [{'name': 'Samsung', 'value': 'Samsung', 'products_count': 1}])
-
-
-
 

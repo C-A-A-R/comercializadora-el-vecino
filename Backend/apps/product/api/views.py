@@ -1,6 +1,7 @@
 from django.db.models import Prefetch, F, Q, Count
 from django.http import HttpResponse
 from rest_framework import status, generics, permissions, filters
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.decorators import action
@@ -33,6 +34,36 @@ from apps.product.api.serializers import (
 from apps.product.services.sentiment import classify_comment
 from apps.product.services.scoring import recalculate_product_metrics
 from apps.product.services.catalog_pdf import build_filtered_catalog_pdf
+
+
+def _parse_catalog_ids(raw_values, parameter_name):
+    """Convierte una lista separada por comas en IDs positivos o devuelve error 400."""
+    if raw_values is None:
+        return None
+
+    values = raw_values if isinstance(raw_values, (list, tuple)) else [raw_values]
+    ids = []
+    try:
+        for raw_value in values:
+            ids.extend(int(item.strip()) for item in str(raw_value).split(',') if item.strip())
+    except ValueError:
+        raise ValidationError({parameter_name: "Indique IDs numéricos separados por comas."})
+
+    if not ids or any(item <= 0 for item in ids):
+        raise ValidationError({parameter_name: "Indique uno o más IDs positivos."})
+    return list(dict.fromkeys(ids))
+
+
+def _parse_catalog_boolean(request, parameter_name, default):
+    raw_value = request.query_params.get(parameter_name)
+    if raw_value is None:
+        return default
+    value = raw_value.strip().lower()
+    if value in ('true', '1', 'yes', 'si', 'sí'):
+        return True
+    if value in ('false', '0', 'no'):
+        return False
+    raise ValidationError({parameter_name: "Use true/false, 1/0 o yes/no."})
 
 
 def _get_client_ip(request):
@@ -145,15 +176,40 @@ class ExportCatalogPDFAPIView(APIView):
     - brand: Filtrar por marca
     - search / q: Búsqueda por texto en nombre o descripción
     - ordering: Campo de ordenación (default: '-ranking_score')
+    - category_ids / exclude_category_ids: IDs de categorías separados por comas
+    - product_ids: IDs de productos separados por comas
+    - include_prices, include_index, include_category_headers: Opciones booleanas
     """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, *args, **kwargs):
         queryset = Product.objects.filter(is_deleted=False).prefetch_related(
             Prefetch('sub_categories', queryset=SubCategory.objects.filter(is_deleted=False).select_related('category')),
+            Prefetch('features', queryset=ProductFeature.objects.filter(is_deleted=False)),
             Prefetch('color_images', queryset=ProductColorImage.objects.filter(is_deleted=False)),
             Prefetch('angle_images', queryset=ProductAngleImage.objects.filter(is_deleted=False))
         )
+
+        category_ids = _parse_catalog_ids(request.query_params.get('category_ids'), 'category_ids')
+        excluded_category_ids = _parse_catalog_ids(
+            request.query_params.get('exclude_category_ids'),
+            'exclude_category_ids'
+        )
+        product_ids = _parse_catalog_ids(request.query_params.get('product_ids'), 'product_ids')
+        if category_ids is not None:
+            queryset = queryset.filter(
+                sub_categories__category_id__in=category_ids,
+                sub_categories__is_deleted=False,
+                sub_categories__category__is_deleted=False
+            )
+        if excluded_category_ids is not None:
+            queryset = queryset.exclude(
+                sub_categories__category_id__in=excluded_category_ids,
+                sub_categories__is_deleted=False,
+                sub_categories__category__is_deleted=False
+            )
+        if product_ids is not None:
+            queryset = queryset.filter(id__in=product_ids)
 
         # 1. Filtro de categoría (derivado de sub_categories -> category) y subcategoría
         cat_param = request.query_params.get('category') or request.query_params.get('cat')
@@ -233,7 +289,19 @@ class ExportCatalogPDFAPIView(APIView):
         queryset = queryset.distinct()
 
         # 8. Generar PDF binario
-        pdf_bytes = build_filtered_catalog_pdf(queryset)
+        include_prices = _parse_catalog_boolean(request, 'include_prices', False)
+        include_index = _parse_catalog_boolean(request, 'include_index', True)
+        include_category_headers = _parse_catalog_boolean(
+            request,
+            'include_category_headers',
+            True
+        )
+        pdf_bytes = build_filtered_catalog_pdf(
+            queryset,
+            include_prices=include_prices,
+            include_index=include_index,
+            include_category_headers=include_category_headers
+        )
 
         # 9. Responder como archivo descargable
         response = HttpResponse(pdf_bytes, content_type='application/pdf')

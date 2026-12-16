@@ -1,183 +1,188 @@
-"""
-===============================================================================
-SERVICIO DE GENERACIÓN Y EXPORTACIÓN DE CATÁLOGO EN PDF (apps.product)
-===============================================================================
-
-Este servicio permite generar un catálogo en formato PDF a partir de una plantilla
-base (PDF Maestro prediseñado) y una lista filtrada de productos de la base de datos.
-
-ARQUITECTURA DE PÁGINAS DEL PDF MAESTRO:
-----------------------------------------
-- Página 0: Portada inicial del catálogo.
-- Páginas 1, 2, 3, 4: Páginas plantilla de contenido (cuadrículas de productos).
-- Página 5: Página de cierre / Contraportada con información de contacto.
-
-INSTRUCCIONES PARA AJUSTES MANUALES:
-------------------------------------
-1. COORDENADAS Y SLOTS:
-   No necesitas tocar este archivo Python para mover productos o textos.
-   Edita directamente el archivo JSON:
-   `apps/product/templates/catalogs/catalog_layout.json`
-   Allí puedes ajustar (en puntos tipográficos de PDF, origen (0,0) abajo a la izquierda):
-   - img_x, img_y: Esquina inferior izquierda del contenedor de la imagen.
-   - img_w, img_h: Ancho y alto máximos del contenedor de la imagen.
-   - name_x, name_y, name_font_size: Posición y tamaño del título del producto.
-   - price_x, price_y, price_font_size: Posición y tamaño del precio.
-   - score_x, score_y, score_font_size: Posición y tamaño del score de ranking.
-
-2. IMÁGENES:
-   El servicio lee la imagen usando el sistema de almacenamiento configurado en Django
-   (compatible con almacenamiento local en desarrollo y configuraciones de producción).
-   Convierte internamente imágenes WebP a formato compatible con ReportLab.
-
-3. FUENTES Y COLORES:
-   Configurables en la sección "fonts" y "colors" de `catalog_layout.json`.
-"""
+"""Generación del catálogo PDF usando las páginas de la plantilla maestra."""
 
 import io
 import json
 import logging
+import math
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image
-from pypdf import PdfReader, PdfWriter
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen import canvas
 from django.conf import settings
+from pypdf import PdfReader, PdfWriter
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont, TTFError
+from reportlab.pdfgen import canvas
 
 logger = logging.getLogger(__name__)
 
-# Rutas estándar hacia los archivos de recursos
-DEFAULT_CONFIG_PATH = Path(settings.BASE_DIR) / 'apps' / 'product' / 'templates' / 'catalogs' / 'catalog_layout.json'
-DEFAULT_MASTER_PATH = Path(settings.BASE_DIR) / 'apps' / 'product' / 'templates' / 'catalogs' / 'catalog_master.pdf'
+CATALOG_TEMPLATE_DIR = Path(settings.BASE_DIR).parent / 'apps' / 'product' / 'templates' / 'catalogs'
+DEFAULT_CONFIG_PATH = CATALOG_TEMPLATE_DIR / 'catalog_layout.json'
+DEFAULT_MASTER_PATH = CATALOG_TEMPLATE_DIR / 'catalog_master.pdf'
 
 
-# ===============================================================================
-# 1. CARGA DE CONFIGURACIÓN
-# ===============================================================================
-
-def load_layout_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
-    """
-    Carga el archivo JSON de layout y coordenadas.
-    Si el archivo no existe o está corrupto, retorna una configuración por defecto.
-    """
-    path = config_path or DEFAULT_CONFIG_PATH
-    if path.exists():
-        try:
-            with open(path, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except Exception as e:
-            logger.error("Error al cargar layout JSON (%s): %s", path, e)
-
-    # Configuración de respaldo por defecto
+def _default_layout_config() -> Dict[str, Any]:
     return {
-        "page_size": "letter",
-        "items_per_page": 4,
+        "page_size": "A4",
+        "items_per_page": 3,
         "pages_config": {
-            "cover_page_index": 0,
-            "body_page_indices": [1, 2, 3, 4],
-            "closing_page_index": 5
+            "index_page_index": 0,
+            "cover_page_index": 1,
+            "category_header_page_indices": [2, 3, 4, 5, 6, 7],
+            "product_page_index": 0
         },
         "fonts": {
-            "name_font": "Helvetica-Bold",
-            "price_font": "Helvetica-Bold",
-            "score_font": "Helvetica"
+            "name_font": "CatalogSans-Bold",
+            "price_font": "CatalogSans-Bold",
+            "specification_font": "CatalogSans"
         },
         "colors": {
-            "name_rgb": [0.1, 0.1, 0.1],
+            "name_rgb": [0.08, 0.08, 0.08],
             "price_rgb": [0.15, 0.55, 0.2],
-            "score_rgb": [0.35, 0.35, 0.35]
+            "specification_rgb": [0.2, 0.2, 0.2],
+            "index_rgb": [0.08, 0.08, 0.08]
         },
         "text_limits": {
-            "name_max_chars": 35
+            "name_max_chars": 80,
+            "specifications_max_lines": 8
+        },
+        "index": {
+            "title_x": 297,
+            "title_y": 690,
+            "title_font_size": 30,
+            "rows_x": 75,
+            "rows_y": 630,
+            "rows_width": 445,
+            "rows_per_page": 20,
+            "row_height": 30,
+            "font_size": 16,
+            "leader_gap": 8
+        },
+        "category_header": {
+            "image_x": 147,
+            "image_y": 300,
+            "image_w": 300,
+            "image_h": 300,
+            "name_x": 297,
+            "name_y": 112,
+            "name_font_size": 34,
+            "name_max_chars": 60
         },
         "slots": [
-            {"img_x": 50, "img_y": 460, "img_w": 220, "img_h": 180, "name_x": 50, "name_y": 440, "name_font_size": 11, "price_x": 50, "price_y": 420, "price_font_size": 10, "score_x": 130, "score_y": 420, "score_font_size": 8},
-            {"img_x": 320, "img_y": 460, "img_w": 220, "img_h": 180, "name_x": 320, "name_y": 440, "name_font_size": 11, "price_x": 320, "price_y": 420, "price_font_size": 10, "score_x": 400, "score_y": 420, "score_font_size": 8},
-            {"img_x": 50, "img_y": 180, "img_w": 220, "img_h": 180, "name_x": 50, "name_y": 160, "name_font_size": 11, "price_x": 50, "price_y": 140, "price_font_size": 10, "score_x": 130, "score_y": 140, "score_font_size": 8},
-            {"img_x": 320, "img_y": 180, "img_w": 220, "img_h": 180, "name_x": 320, "name_y": 160, "name_font_size": 11, "price_x": 320, "price_y": 140, "price_font_size": 10, "score_x": 400, "score_y": 140, "score_font_size": 8}
+            {"name_x": 38, "name_y": 700, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 530, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 710, "spec_width": 300, "spec_font_size": 12, "spec_line_height": 20, "price_x": 555, "price_y": 730, "price_font_size": 17},
+            {"name_x": 38, "name_y": 530, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 295, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 475, "spec_width": 300, "spec_font_size": 12, "spec_line_height": 20, "price_x": 555, "price_y": 495, "price_font_size": 17},
+            {"name_x": 38, "name_y": 290, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 60, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 240, "spec_width": 300, "spec_font_size": 12, "spec_line_height": 20, "price_x": 555, "price_y": 260, "price_font_size": 17}
         ]
     }
 
 
-# ===============================================================================
-# 2. FUNCIONES DE DIBUJO E INSERCIÓN (FÁCILES DE MODIFICAR Y ENTENDER)
-# ===============================================================================
+def load_layout_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Carga las coordenadas del catálogo; conserva un diseño utilizable si falta el JSON."""
+    path = config_path or DEFAULT_CONFIG_PATH
+    if not path.exists():
+        return _default_layout_config()
 
-def _resolve_product_image_reader(product) -> Optional[ImageReader]:
-    """
-    Obtiene y prepara la imagen del producto para ser insertada en ReportLab.
-    
-    COMPATIBILIDAD:
-    - Lee a través del sistema de almacenamiento configurado en Django (FileSystem, S3, etc.).
-    - Convierte formatos como WebP a PNG/RGB en memoria con Pillow para que ReportLab
-      la procese sin errores.
-    
-    Retorna un ImageReader de ReportLab o None si no hay imagen válida.
-    """
-    image_field = getattr(product, 'product_image', None)
+    try:
+        with open(path, 'r', encoding='utf-8') as config_file:
+            config = json.load(config_file)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.error("No se pudo cargar el layout del catálogo (%s): %s", path, exc)
+        return _default_layout_config()
+
+    defaults = _default_layout_config()
+    for key in ("pages_config", "fonts", "colors", "text_limits", "index", "category_header"):
+        config.setdefault(key, defaults[key])
+    config.setdefault("items_per_page", defaults["items_per_page"])
+    config.setdefault("slots", defaults["slots"])
+    return config
+
+
+def _register_catalog_fonts(config: Dict[str, Any]) -> None:
+    """Registra Poppins si existe; de lo contrario usa una sans moderna del sistema."""
+    font_candidates = {
+        "CatalogSans": [
+            CATALOG_TEMPLATE_DIR / "fonts" / "Poppins-Regular.ttf",
+            Path("C:/Windows/Fonts/Poppins-Regular.ttf"),
+            Path("C:/Windows/Fonts/segoeui.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")
+        ],
+        "CatalogSans-Bold": [
+            CATALOG_TEMPLATE_DIR / "fonts" / "Poppins-Bold.ttf",
+            Path("C:/Windows/Fonts/Poppins-Bold.ttf"),
+            Path("C:/Windows/Fonts/segoeuib.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf")
+        ]
+    }
+
+    fonts = config.setdefault("fonts", {})
+    fallbacks = {"CatalogSans": "Helvetica", "CatalogSans-Bold": "Helvetica-Bold"}
+    for font_name, candidates in font_candidates.items():
+        if font_name in pdfmetrics.getRegisteredFontNames():
+            continue
+        font_path = next((candidate for candidate in candidates if candidate.is_file()), None)
+        if font_path is None:
+            logger.warning("No se encontró %s ni una fuente sans compatible; se usará Helvetica.", font_name)
+            for key, configured_name in tuple(fonts.items()):
+                if configured_name == font_name:
+                    fonts[key] = fallbacks[font_name]
+            continue
+        try:
+            pdfmetrics.registerFont(TTFont(font_name, str(font_path)))
+        except (OSError, TTFError) as exc:
+            logger.warning("No se pudo registrar la fuente %s (%s): %s", font_name, font_path, exc)
+            for key, configured_name in tuple(fonts.items()):
+                if configured_name == font_name:
+                    fonts[key] = fallbacks[font_name]
+
+
+def _resolve_image_reader(image_field, owner_type: str, owner_id: Any) -> Optional[ImageReader]:
     if not image_field:
         return None
 
+    image_bytes = None
     try:
-        # 1. Intentar abrir el archivo mediante el Storage API de Django
-        image_bytes: Optional[bytes] = None
-        
         try:
             image_field.open()
             image_bytes = image_field.read()
             image_field.close()
         except Exception:
-            pass
-
-        # 2. Fallback a ruta local en disco si storage.open falló
-        if not image_bytes:
-            try:
-                if hasattr(image_field, 'path') and Path(image_field.path).exists():
-                    with open(image_field.path, 'rb') as f:
-                        image_bytes = f.read()
-            except Exception:
-                pass
-
+            if hasattr(image_field, 'close'):
+                image_field.close()
+        if not image_bytes and hasattr(image_field, 'path') and Path(image_field.path).exists():
+            with open(image_field.path, 'rb') as image_file:
+                image_bytes = image_file.read()
         if not image_bytes:
             return None
 
-        # 3. Procesar y normalizar con Pillow (Conversión WebP/RGBA a RGB/PNG para ReportLab)
-        pil_img = Image.open(io.BytesIO(image_bytes))
-        
-        # Convertir a RGB o RGBA seguro
-        if pil_img.mode in ('RGBA', 'LA') or (pil_img.mode == 'P' and 'transparency' in pil_img.info):
-            converted_img = pil_img.convert('RGBA')
-            out_format = 'PNG'
-        else:
-            converted_img = pil_img.convert('RGB')
-            out_format = 'JPEG'
-
-        buffer = io.BytesIO()
-        converted_img.save(buffer, format=out_format)
+        with Image.open(io.BytesIO(image_bytes)) as source_image:
+            has_alpha = source_image.mode in ('RGBA', 'LA') or (
+                source_image.mode == 'P' and 'transparency' in source_image.info
+            )
+            converted_image = source_image.convert('RGBA' if has_alpha else 'RGB')
+            output_format = 'PNG' if has_alpha else 'JPEG'
+            buffer = io.BytesIO()
+            converted_image.save(buffer, format=output_format)
         buffer.seek(0)
-        
         return ImageReader(buffer)
-
     except Exception as exc:
-        logger.warning("No se pudo procesar la imagen del producto ID=%s: %s", getattr(product, 'id', None), exc)
+        logger.warning("No se pudo procesar la imagen de %s ID=%s: %s", owner_type, owner_id, exc)
         return None
 
 
+def _resolve_product_image_reader(product) -> Optional[ImageReader]:
+    return _resolve_image_reader(
+        getattr(product, 'product_image', None),
+        'producto',
+        getattr(product, 'id', None)
+    )
+
+
 def draw_product_image(pdf_canvas: canvas.Canvas, product, slot_config: Dict[str, Any]) -> bool:
-    """
-    Dibuja la imagen del producto dentro del recuadro asignado.
-    
-    PARÁMETROS DEL SLOT (JSON):
-    - img_x: Posición horizontal (en puntos, desde la izquierda).
-    - img_y: Posición vertical (en puntos, desde abajo).
-    - img_w: Ancho máximo del recuadro de la imagen.
-    - img_h: Alto máximo del recuadro de la imagen.
-    
-    Retorna True si se insertó la imagen, False si no tenía o falló.
-    """
+    """Dibuja la imagen del producto dentro del área configurada en el slot."""
     image_reader = _resolve_product_image_reader(product)
     if not image_reader:
         return False
@@ -195,207 +200,395 @@ def draw_product_image(pdf_canvas: canvas.Canvas, product, slot_config: Dict[str
         )
         return True
     except Exception as exc:
-        logger.warning("Error al dibujar imagen en canvas para producto %s: %s", getattr(product, 'id', None), exc)
+        logger.warning("No se pudo dibujar la imagen del producto ID=%s: %s", getattr(product, 'id', None), exc)
         return False
 
 
-def draw_product_text(pdf_canvas: canvas.Canvas, product, slot_config: Dict[str, Any], full_config: Dict[str, Any]) -> None:
-    """
-    Dibuja los textos asociados al producto (Nombre, Precio, Ranking Score, etc.).
-    
-    PARÁMETROS DEL SLOT Y CONFIGURACIÓN (JSON):
-    - name_x, name_y, name_font_size: Ubicación y tamaño del título del producto.
-    - price_x, price_y, price_font_size: Ubicación y tamaño del precio.
-    - score_x, score_y, score_font_size: Ubicación y tamaño del score.
-    - fonts / colors: Fuentes y colores definidos en el JSON.
-    """
+def _draw_wrapped_text(
+    pdf_canvas: canvas.Canvas,
+    text: str,
+    x: float,
+    y: float,
+    width: float,
+    font: str,
+    font_size: float,
+    line_height: float,
+    max_lines: Optional[int] = None
+) -> int:
+    lines = simpleSplit(text, font, font_size, width)
+    if max_lines is not None:
+        lines = lines[:max_lines]
+    pdf_canvas.setFont(font, font_size)
+    for line in lines:
+        pdf_canvas.drawString(x, y, line)
+        y -= line_height
+    return len(lines)
+
+
+def _product_specifications(product) -> List[Tuple[str, str]]:
+    specifications = []
+    for field_name, label in (
+        ('brand', 'Marca'),
+        ('capacity', 'Capacidad'),
+        ('voltage', 'Voltaje'),
+        ('weight', 'Peso')
+    ):
+        value = getattr(product, field_name, None)
+        if value not in (None, '') and value != 0:
+            if field_name == 'weight':
+                weight_type = getattr(product, 'weight_type', None)
+                value = f"{value} kg" + (f" ({weight_type})" if weight_type else '')
+            specifications.append((label, str(value)))
+
+    product_features = getattr(product, 'features', [])
+    if hasattr(product_features, 'all'):
+        product_features = product_features.all()
+    for feature in product_features:
+        name = getattr(feature, 'feature_name', '')
+        value = getattr(feature, 'feature_value', '')
+        if name and value:
+            specifications.append((str(name), str(value)))
+    return specifications
+
+
+def draw_product_text(
+    pdf_canvas: canvas.Canvas,
+    product,
+    slot_config: Dict[str, Any],
+    full_config: Dict[str, Any],
+    include_prices: bool = False
+) -> None:
+    """Dibuja título, especificaciones y precio opcional para un producto."""
     fonts = full_config.get("fonts", {})
     colors = full_config.get("colors", {})
     limits = full_config.get("text_limits", {})
 
-    # 1. Nombre del Producto
+    # El nombre se ubica sobre la imagen; el tamaño y los márgenes vienen del slot JSON.
     product_name = getattr(product, 'product_name', '') or ''
-    max_chars = limits.get("name_max_chars", 35)
-    display_name = (product_name[:max_chars] + '...') if len(product_name) > max_chars else product_name
+    max_name_chars = limits.get("name_max_chars", 80)
+    if len(product_name) > max_name_chars:
+        product_name = product_name[:max_name_chars - 3] + '...'
+    name_font = fonts.get("name_font", "Helvetica-Bold")
+    name_size = slot_config.get("name_font_size", 14)
+    pdf_canvas.setFont(name_font, name_size)
+    pdf_canvas.setFillColorRGB(*colors.get("name_rgb", [0.08, 0.08, 0.08]))
+    _draw_wrapped_text(
+        pdf_canvas, product_name, slot_config["name_x"], slot_config["name_y"],
+        slot_config.get("name_width", slot_config.get("spec_width", 340) + slot_config.get("img_w", 150) + 25),
+        name_font, name_size, name_size + 2, max_lines=1
+    )
 
-    pdf_canvas.setFont(fonts.get("name_font", "Helvetica-Bold"), slot_config.get("name_font_size", 11))
-    name_rgb = colors.get("name_rgb", [0.08, 0.08, 0.08])
-    pdf_canvas.setFillColorRGB(*name_rgb)
-    pdf_canvas.drawString(slot_config["name_x"], slot_config["name_y"], display_name)
+    # Las especificaciones se distribuyen en la columna lateral de la imagen.
+    specification_font = fonts.get("specification_font", "Helvetica")
+    specification_size = slot_config.get("spec_font_size", 10)
+    line_height = slot_config.get("spec_line_height", 17)
+    max_lines = limits.get("specifications_max_lines", 8)
+    current_y = slot_config.get("spec_y", slot_config.get("name_y", 0) - 30)
+    rendered_lines = 0
+    for label, value in _product_specifications(product):
+        remaining_lines = max_lines - rendered_lines
+        if remaining_lines <= 0:
+            break
+        lines = simpleSplit(f"{label}: {value}", specification_font, specification_size, slot_config.get("spec_width", 340))
+        lines = lines[:remaining_lines]
+        pdf_canvas.setFont(specification_font, specification_size)
+        pdf_canvas.setFillColorRGB(*colors.get("specification_rgb", [0.2, 0.2, 0.2]))
+        for line in lines:
+            pdf_canvas.drawString(slot_config["spec_x"], current_y, line)
+            current_y -= line_height
+            rendered_lines += 1
 
-    # 2. Precio
-    price = getattr(product, 'price', 0)
-    price_text = f"${price:,.2f}" if isinstance(price, (int, float)) else f"${price}"
+    if include_prices:
+        price = getattr(product, 'price', 0)
+        price_text = f"${price:,.2f}"
+        pdf_canvas.setFont(fonts.get("price_font", "Helvetica-Bold"), slot_config.get("price_font_size", 13))
+        pdf_canvas.setFillColorRGB(*colors.get("price_rgb", [0.15, 0.55, 0.2]))
+        pdf_canvas.drawRightString(slot_config["price_x"], slot_config["price_y"], price_text)
 
-    pdf_canvas.setFont(fonts.get("price_font", "Helvetica-Bold"), slot_config.get("price_font_size", 10))
-    price_rgb = colors.get("price_rgb", [0.15, 0.55, 0.2])
-    pdf_canvas.setFillColorRGB(*price_rgb)
-    pdf_canvas.drawString(slot_config["price_x"], slot_config["price_y"], price_text)
-
-    # 3. Score de Ranking / Popularidad (si existe)
-    ranking_score = getattr(product, 'ranking_score', None)
-    if ranking_score is not None and "score_x" in slot_config and "score_y" in slot_config:
-        score_text = f"Score: {float(ranking_score):.2f}"
-        pdf_canvas.setFont(fonts.get("score_font", "Helvetica"), slot_config.get("score_font_size", 8))
-        score_rgb = colors.get("score_rgb", [0.35, 0.35, 0.35])
-        pdf_canvas.setFillColorRGB(*score_rgb)
-        pdf_canvas.drawString(slot_config["score_x"], slot_config["score_y"], score_text)
-
-    # Reset de color a negro estándar
     pdf_canvas.setFillColorRGB(0, 0, 0)
 
 
-def create_overlay_page_stream(products_chunk: List[Any], layout_config: Dict[str, Any]) -> io.BytesIO:
-    """
-    Genera un stream en memoria de una página PDF transparente (overlay)
-    conteniendo las imágenes y textos de los productos asignados a los slots.
-    """
+def _page_size_for(page) -> Tuple[float, float]:
+    return float(page.mediabox.width), float(page.mediabox.height)
+
+
+def _create_overlay_page_stream(page_size: Tuple[float, float], draw_page) -> io.BytesIO:
     packet = io.BytesIO()
-    pdf_canvas = canvas.Canvas(packet, pagesize=letter)
-    slots = layout_config.get('slots', [])
-
-    for product, slot in zip(products_chunk, slots):
-        # 1. Dibujar Imagen
-        draw_product_image(pdf_canvas, product, slot)
-        # 2. Dibujar Textos
-        draw_product_text(pdf_canvas, product, slot, layout_config)
-
+    pdf_canvas = canvas.Canvas(packet, pagesize=page_size)
+    draw_page(pdf_canvas)
     pdf_canvas.save()
     packet.seek(0)
     return packet
 
 
-# ===============================================================================
-# 3. GENERADOR DE PDF MAESTRO DE PRUEBA (FALLBACK / TESTS)
-# ===============================================================================
+def create_overlay_page_stream(
+    products_chunk: List[Any],
+    layout_config: Dict[str, Any],
+    page_size: Tuple[float, float] = A4
+) -> io.BytesIO:
+    """Genera una página transparente con hasta tres productos según los slots del JSON."""
+    slots = layout_config.get('slots', [])
 
-def create_fallback_master_pdf(num_pages: int = 6) -> io.BytesIO:
-    """
-    Genera un PDF maestro dummy en memoria si no existe el archivo catalog_master.pdf.
-    Estructura generada:
-      - Página 0: Portada
-      - Páginas 1, 2, 3, 4: Páginas de contenido con cuadrículas guía
-      - Página 5: Contraportada / Cierre
-    """
+    def draw_page(pdf_canvas):
+        for product, slot in zip(products_chunk, slots):
+            draw_product_image(pdf_canvas, product, slot)
+            draw_product_text(pdf_canvas, product, slot, layout_config)
+
+    return _create_overlay_page_stream(page_size, draw_page)
+
+
+def create_fallback_master_pdf(num_pages: int = 8) -> io.BytesIO:
+    """Crea una plantilla mínima de respaldo con índices de página compatibles."""
     buffer = io.BytesIO()
-    c = canvas.Canvas(buffer, pagesize=letter)
-
-    for i in range(num_pages):
-        if i == 0:
-            # Portada
-            c.setFont("Helvetica-Bold", 26)
-            c.drawCentredString(306, 450, "CATÁLOGO DE PRODUCTOS")
-            c.setFont("Helvetica", 14)
-            c.drawCentredString(306, 410, "El Vecino - Edición Digital")
-        elif i == num_pages - 1:
-            # Contraportada / Cierre
-            c.setFont("Helvetica-Bold", 20)
-            c.drawCentredString(306, 450, "GRACIAS POR SU PREFERENCIA")
-            c.setFont("Helvetica", 12)
-            c.drawCentredString(306, 410, "Visítenos en nuestro catálogo en línea")
-        else:
-            # Plantilla de contenido
-            c.setFont("Helvetica-Bold", 14)
-            c.drawString(50, 740, f"Catálogo El Vecino - Página {i}")
-            c.setFont("Helvetica", 9)
-            c.setFillColorRGB(0.7, 0.7, 0.7)
-            # Dibujar rectángulos guía tenues de fondo
-            c.rect(48, 458, 224, 184, stroke=1, fill=0)
-            c.rect(318, 458, 224, 184, stroke=1, fill=0)
-            c.rect(48, 178, 224, 184, stroke=1, fill=0)
-            c.rect(318, 178, 224, 184, stroke=1, fill=0)
-            c.setFillColorRGB(0, 0, 0)
-        c.showPage()
-
-    c.save()
+    pdf_canvas = canvas.Canvas(buffer, pagesize=A4)
+    for page_index in range(num_pages):
+        if page_index == 1:
+            pdf_canvas.setFont("Helvetica-Bold", 26)
+            pdf_canvas.drawCentredString(297, 450, "CATÁLOGO DE PRODUCTOS")
+        elif page_index > 1:
+            pdf_canvas.setFont("Helvetica-Bold", 14)
+            pdf_canvas.drawString(40, 800, f"Catálogo El Vecino - Sección {page_index - 1}")
+        pdf_canvas.showPage()
+    pdf_canvas.save()
     buffer.seek(0)
     return buffer
 
 
-# ===============================================================================
-# 4. MOTOR PRINCIPAL DE ENSAMBLADO
-# ===============================================================================
+def _template_page(reader: PdfReader, requested_index: int):
+    if not reader.pages:
+        raise ValueError("El PDF maestro no contiene páginas.")
+    if 0 <= requested_index < len(reader.pages):
+        return reader.pages[requested_index]
+    raise IndexError(
+        f"La plantilla solicita la página {requested_index + 1}, "
+        f"pero el PDF maestro solo contiene {len(reader.pages)} páginas."
+    )
 
-def build_filtered_catalog_pdf(products_queryset, master_pdf_path: Optional[Path] = None, config_path: Optional[Path] = None) -> bytes:
-    """
-    Ensambla el catálogo completo en bytes PDF:
-    1. Carga el layout y el PDF Maestro.
-    2. Inserta la Portada (Página 0).
-    3. Para cada grupo de productos, fusiona la información dinámica sobre
-       las páginas plantilla del cuerpo (Páginas 1..4).
-    4. Inserta la Contraportada (Página 5).
-    
-    Retorna:
-        bytes: Contenido binario del PDF generado.
-    """
+
+def _add_overlay_page(writer: PdfWriter, template_page, draw_page) -> None:
+    overlay_stream = _create_overlay_page_stream(_page_size_for(template_page), draw_page)
+    overlay_page = PdfReader(overlay_stream).pages[0]
+    # pypdf reutiliza la traducción de una página fuente ya clonada. Resetearla
+    # evita que overlays posteriores contaminen otras páginas con la misma plantilla.
+    writer.reset_translation(template_page.pdf)
+    output_page = writer.add_page(template_page)
+    output_page.merge_page(overlay_page)
+
+
+def _category_groups(products: Sequence[Any]) -> Tuple[List[Dict[str, Any]], List[Any]]:
+    grouped_products: Dict[int, Dict[str, Any]] = {}
+    unassigned_products = []
+    for product in products:
+        sub_categories = getattr(product, 'sub_categories', [])
+        if hasattr(sub_categories, 'all'):
+            sub_categories = sub_categories.all()
+        category_ids = set()
+        for sub_category in sub_categories:
+            category = getattr(sub_category, 'category', None)
+            if not category or getattr(category, 'is_deleted', False):
+                continue
+            if category.id in category_ids:
+                continue
+            category_ids.add(category.id)
+            if category.id not in grouped_products:
+                grouped_products[category.id] = {"category": category, "products": []}
+            grouped_products[category.id]["products"].append(product)
+        if not category_ids:
+            unassigned_products.append(product)
+
+    groups = sorted(
+        grouped_products.values(),
+        key=lambda group: (group["category"].category_name or '').casefold()
+    )
+    return groups, unassigned_products
+
+
+def _draw_index_page(pdf_canvas: canvas.Canvas, entries, index_config, colors, fonts) -> None:
+    title_size = index_config.get("title_font_size", 22)
+    pdf_canvas.setFont(fonts.get("name_font", "Helvetica-Bold"), title_size)
+    pdf_canvas.setFillColorRGB(*colors.get("index_rgb", [0.08, 0.08, 0.08]))
+    pdf_canvas.drawCentredString(
+        index_config.get("title_x", 297),
+        index_config.get("title_y", 740),
+        "ÍNDICE DE CATEGORÍAS"
+    )
+
+    first_row_y = index_config.get("rows_y", 675)
+    row_height = index_config.get("row_height", 25)
+    font_size = index_config.get("font_size", 12)
+    rows_x = index_config.get("rows_x", 75)
+    rows_width = index_config.get("rows_width", 445)
+    row_font = fonts.get("specification_font", "Helvetica")
+    leader_gap = index_config.get("leader_gap", 8)
+    pdf_canvas.setFont(row_font, font_size)
+    for offset, (category_name, catalog_page) in enumerate(entries):
+        y = first_row_y - offset * row_height
+        page_label = str(catalog_page)
+        page_width = pdfmetrics.stringWidth(page_label, row_font, font_size)
+        page_x = rows_x + rows_width
+        category_max_width = max(0, rows_width - page_width - leader_gap * 3)
+        display_name = category_name
+        while display_name and pdfmetrics.stringWidth(display_name, row_font, font_size) > category_max_width:
+            display_name = display_name[:-4] + "..." if len(display_name) > 4 else display_name[:-1]
+
+        pdf_canvas.drawString(rows_x, y, display_name)
+        dots_start = rows_x + pdfmetrics.stringWidth(display_name, row_font, font_size) + leader_gap
+        dots_end = page_x - page_width - leader_gap
+        dot_width = pdfmetrics.stringWidth(".", row_font, font_size)
+        dot_count = max(0, int((dots_end - dots_start) / dot_width))
+        if dot_count:
+            pdf_canvas.drawString(dots_start, y, "." * dot_count)
+        pdf_canvas.drawRightString(page_x, y, page_label)
+    pdf_canvas.setFillColorRGB(0, 0, 0)
+
+
+def _draw_category_header(pdf_canvas: canvas.Canvas, category, config: Dict[str, Any]) -> None:
+    header_config = config.get("category_header", {})
+
+    # Imagen centrada y nombre separado del borde inferior según category_header del JSON.
+    image_reader = _resolve_image_reader(
+        getattr(category, 'category_image', None),
+        'categoría',
+        getattr(category, 'id', None)
+    )
+    if image_reader:
+        pdf_canvas.drawImage(
+            image_reader,
+            header_config.get("image_x", 147),
+            header_config.get("image_y", 300),
+            width=header_config.get("image_w", 300),
+            height=header_config.get("image_h", 300),
+            preserveAspectRatio=True,
+            anchor='c',
+            mask='auto'
+        )
+
+    name = getattr(category, 'category_name', '') or ''
+    max_chars = header_config.get("name_max_chars", 60)
+    if len(name) > max_chars:
+        name = name[:max_chars - 3] + '...'
+    pdf_canvas.setFont(
+        config.get("fonts", {}).get("name_font", "Helvetica-Bold"),
+        header_config.get("name_font_size", 25)
+    )
+    pdf_canvas.setFillColorRGB(*config.get("colors", {}).get("name_rgb", [0.08, 0.08, 0.08]))
+    pdf_canvas.drawCentredString(
+        header_config.get("name_x", 297),
+        header_config.get("name_y", 82),
+        name
+    )
+    pdf_canvas.setFillColorRGB(0, 0, 0)
+
+
+def build_filtered_catalog_pdf(
+    products_queryset,
+    master_pdf_path: Optional[Path] = None,
+    config_path: Optional[Path] = None,
+    include_prices: bool = False,
+    include_index: bool = True,
+    include_category_headers: bool = True
+) -> bytes:
+    """Compone portada, índice opcional, secciones por categoría y sus productos."""
     layout_config = load_layout_config(config_path)
-    pages_cfg = layout_config.get("pages_config", {})
-    
-    cover_idx = pages_cfg.get("cover_page_index", 0)
-    body_indices = pages_cfg.get("body_page_indices", [1, 2, 3, 4])
-    closing_idx = pages_cfg.get("closing_page_index", 5)
-
-    # Cargar el PDF maestro (o generar el dummy de respaldo si no existe)
+    _register_catalog_fonts(layout_config)
+    pages_config = layout_config.get("pages_config", {})
     master_file = master_pdf_path or DEFAULT_MASTER_PATH
-    if master_file.exists():
-        reader = PdfReader(str(master_file))
-    else:
-        dummy_stream = create_fallback_master_pdf(num_pages=6)
-        reader = PdfReader(dummy_stream)
+    if not master_file.is_file():
+        raise FileNotFoundError(f"No se encontró el PDF maestro del catálogo: {master_file}")
+    reader = PdfReader(str(master_file))
 
-    writer = PdfWriter()
-    total_master_pages = len(reader.pages)
+    index_template_index = pages_config.get("index_page_index", 0)
+    cover_template_index = pages_config.get("cover_page_index", 1)
+    product_template_index = pages_config.get("product_page_index", 0)
+    header_template_indices = pages_config.get("category_header_page_indices", [2, 3, 4, 5, 6, 7])
+    if not header_template_indices:
+        header_template_indices = [product_template_index]
 
-    # ---------------------------------------------------------------------------
-    # PASO 1: Agregar Portada (Página 0)
-    # ---------------------------------------------------------------------------
-    if total_master_pages > cover_idx:
-        writer.add_page(reader.pages[cover_idx])
-    elif total_master_pages > 0:
-        writer.add_page(reader.pages[0])
-
-    # ---------------------------------------------------------------------------
-    # PASO 2: Agregar Páginas de Contenido con Productos Dinámicos
-    # ---------------------------------------------------------------------------
     products = list(products_queryset)
-    items_per_page = layout_config.get('items_per_page', 4)
+    category_groups, unassigned_products = _category_groups(products)
+    slots = layout_config.get("slots", [])
+    if not slots:
+        raise ValueError("El layout del catálogo debe definir al menos un slot de producto.")
+    items_per_page = min(max(1, int(layout_config.get("items_per_page", 3))), len(slots))
+    product_page_counts = [
+        int(math.ceil(len(group["products"]) / float(items_per_page)))
+        for group in category_groups
+    ]
+    index_config = layout_config.get("index", {})
+    rows_per_index_page = max(1, int(index_config.get("rows_per_page", 22)))
+    index_page_count = (
+        max(1, int(math.ceil(len(category_groups) / float(rows_per_index_page))))
+        if include_index else 0
+    )
 
-    # Agrupar productos en bloques (chunks) de tamaño items_per_page
-    product_chunks = [products[i:i + items_per_page] for i in range(0, len(products), items_per_page)]
+    # La portada siempre corresponde a la segunda página del PDF maestro.
+    writer = PdfWriter()
+    writer.add_page(_template_page(reader, cover_template_index))
 
-    for page_num, chunk in enumerate(product_chunks):
-        # Determinar qué plantilla de página del maestro utilizar (Página 1, 2, 3 o 4)
-        if body_indices:
-            template_idx = body_indices[page_num % len(body_indices)]
-        else:
-            template_idx = 1 if total_master_pages > 1 else 0
+    # Las páginas del índice reutilizan el fondo de la primera página del maestro.
+    if include_index:
+        category_first_pages = []
+        next_page_number = 2 + index_page_count
+        for group_index, group in enumerate(category_groups):
+            category_first_pages.append((group["category"].category_name, next_page_number))
+            next_page_number += product_page_counts[group_index]
+            if include_category_headers:
+                next_page_number += 1
 
-        # Asegurar índice válido en el lector
-        actual_template_idx = template_idx if template_idx < total_master_pages else min(1, total_master_pages - 1)
-        
-        # 1. Crear el overlay con imágenes y textos en memoria
-        overlay_stream = create_overlay_page_stream(chunk, layout_config)
-        overlay_reader = PdfReader(overlay_stream)
-        overlay_page = overlay_reader.pages[0]
+        index_entries = category_first_pages
+        for page_offset in range(index_page_count):
+            start = page_offset * rows_per_index_page
+            end = start + rows_per_index_page
+            page_entries = index_entries[start:end]
+            index_page_template = _template_page(reader, index_template_index)
+            _add_overlay_page(
+                writer,
+                index_page_template,
+                lambda pdf_canvas, entries=page_entries: _draw_index_page(
+                    pdf_canvas,
+                    entries,
+                    index_config,
+                    layout_config.get("colors", {}),
+                        layout_config.get("fonts", {})
+                )
+            )
 
-        # 2. Clonar la página plantilla del PDF maestro y superponer el contenido
-        base_page = reader.pages[actual_template_idx]
-        merged_page = writer.add_page(base_page)
-        merged_page.merge_page(overlay_page)
+    # Cada categoría recibe un abridor propio; las plantillas 3 a 8 se recorren en orden.
+    for group_index, group in enumerate(category_groups):
+        category = group["category"]
+        if include_category_headers:
+            header_index = header_template_indices[group_index % len(header_template_indices)]
+            _add_overlay_page(
+                writer,
+                _template_page(reader, header_index),
+                lambda pdf_canvas, current_category=category: _draw_category_header(
+                    pdf_canvas, current_category, layout_config
+                )
+            )
 
-    # ---------------------------------------------------------------------------
-    # PASO 3: Agregar Contraportada / Página de Cierre (Página 5)
-    # ---------------------------------------------------------------------------
-    actual_closing_idx = closing_idx if closing_idx < total_master_pages else total_master_pages - 1
-    if actual_closing_idx >= 0 and actual_closing_idx < total_master_pages and actual_closing_idx != cover_idx:
-        writer.add_page(reader.pages[actual_closing_idx])
-    elif total_master_pages > 1 and actual_closing_idx != cover_idx:
-        writer.add_page(reader.pages[-1])
+        for chunk_start in range(0, len(group["products"]), items_per_page):
+            chunk = group["products"][chunk_start:chunk_start + items_per_page]
+            product_template = _template_page(reader, product_template_index)
 
-    # ---------------------------------------------------------------------------
-    # PASO 4: Exportar a Bytes
-    # ---------------------------------------------------------------------------
+            def draw_products(pdf_canvas, current_chunk=chunk):
+                for product, slot in zip(current_chunk, layout_config.get("slots", [])):
+                    draw_product_image(pdf_canvas, product, slot)
+                    draw_product_text(pdf_canvas, product, slot, layout_config, include_prices)
+
+            _add_overlay_page(writer, product_template, draw_products)
+
+    # Productos sin categoría permanecen en el catálogo, aunque no generan un abridor.
+    for chunk_start in range(0, len(unassigned_products), items_per_page):
+        chunk = unassigned_products[chunk_start:chunk_start + items_per_page]
+        product_template = _template_page(reader, product_template_index)
+
+        def draw_unassigned_products(pdf_canvas, current_chunk=chunk):
+            for product, slot in zip(current_chunk, layout_config.get("slots", [])):
+                draw_product_image(pdf_canvas, product, slot)
+                draw_product_text(pdf_canvas, product, slot, layout_config, include_prices)
+
+        _add_overlay_page(writer, product_template, draw_unassigned_products)
+
     output_stream = io.BytesIO()
     writer.write(output_stream)
-    output_stream.seek(0)
     return output_stream.getvalue()
