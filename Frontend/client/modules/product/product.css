@@ -13,7 +13,7 @@
 .catalog-hero {
   background: #F6F3F2;
   border-bottom: 1px solid #E2E6EE;
-  padding: 1rem;
+  padding: 1.25rem 0;
 }
 
 .catalog-hero-container {
@@ -190,6 +190,15 @@
 }
 
 @media (max-width: 640px) {
+  .catalog-hero-container {
+    padding: 0 1rem;
+  }
+
+  .catalog-layout {
+    padding: 1.25rem 1rem 4rem 1rem;
+    gap: 1.25rem;
+  }
+
   .mobile-filters-bar {
     grid-template-columns: 1fr;
     gap: 0.625rem;
@@ -201,6 +210,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .mobile-filter-label {
@@ -217,6 +227,8 @@
 
 .mobile-filter-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   height: 2.6rem;
   padding: 0 0.75rem;
   font-family: 'Plus Jakarta Sans', sans-serif;

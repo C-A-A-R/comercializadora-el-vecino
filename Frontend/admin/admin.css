@@ -9,6 +9,12 @@
   --admin-header-height: 4.5rem;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 .admin-body {
   background: #FCF8F8;
   color: #1C1B1B;

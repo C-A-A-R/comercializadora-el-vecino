@@ -15,6 +15,8 @@
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--header-border, var(--slate-border));
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   transition: box-shadow 0.25s ease, background 0.25s ease, border-color 0.25s ease;
 }
 
@@ -611,9 +613,12 @@
   color: var(--deep-obsidian, #0c1017);
 }
 
-.mobile-search-collapsible .header-search-dropdown {
+.mobile-search-collapsible .header-search-dropdown,
+.mobile-search-dropdown {
   position: static;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   margin-top: 0.5rem;
   max-height: 60vh;
   overflow-y: auto;
@@ -1217,6 +1222,12 @@
     height: 64px;
   }
 
+  .mobile-nav-drawer {
+    top: 64px;
+    max-height: calc(100vh - 64px);
+    padding: var(--space-md);
+  }
+
   .header-inner {
     padding: 0 0.65rem;
   }
@@ -1269,10 +1280,42 @@
 @media (max-width: 375px) {
   .header-inner {
     padding: 0 0.5rem;
+    gap: 0.35rem;
+  }
+
+  .brand-logo {
+    min-width: 0;
+    flex-shrink: 1;
+    gap: 0.35rem;
+  }
+
+  .brand-info {
+    min-width: 0;
+    overflow: hidden;
   }
 
   .brand-name {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-tag {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-actions {
+    gap: 0.25rem;
+  }
+
+  .mobile-search-toggle,
+  .mobile-menu-toggle,
+  .navbar-cart-btn {
+    width: 34px;
+    height: 34px;
   }
 
   .btn-header-quote .btn-quote-text {
@@ -1280,8 +1323,8 @@
   }
 
   .btn-header-quote {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     padding: 0;
     justify-content: center;
   }

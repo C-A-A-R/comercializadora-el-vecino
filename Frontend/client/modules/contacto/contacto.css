@@ -556,11 +556,17 @@
 @media (max-width: 400px) {
 
     .contact-header h2 {
-        font-size: 28px;
+        font-size: 26px;
+        letter-spacing: -0.03em;
     }
 
     .contact-card {
         min-height: 240px;
+    }
+
+    .contact-link {
+        word-break: break-word;
+        max-width: 100%;
     }
 
     .contact-icon {

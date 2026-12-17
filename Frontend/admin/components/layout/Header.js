@@ -54,7 +54,7 @@ export function renderHeader() {
           <!-- Dropdown / Popover de Notificaciones -->
           <div 
             id="notifications-dropdown" 
-            class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-border py-3 z-50 text-left overflow-hidden transition-all duration-200"
+            class="hidden absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-border py-3 z-50 text-left overflow-hidden transition-all duration-200"
           >
             <div class="px-4 pb-2.5 border-b border-slate-border flex items-center justify-between">
               <div class="flex items-center gap-2">

@@ -57,3 +57,14 @@
   border-color: rgba(8, 0, 255, 0.3);
   box-shadow: 0 12px 32px rgba(8, 0, 255, 0.12);
 }
+
+@media (max-width: 640px) {
+  .promo-hero {
+    padding: 2rem 0;
+  }
+
+  .promo-star-card {
+    padding: 1.25rem;
+    border-radius: 1.25rem;
+  }
+}

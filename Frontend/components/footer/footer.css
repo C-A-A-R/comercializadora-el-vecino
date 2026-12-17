@@ -11,6 +11,8 @@
   border-top: 1px solid var(--footer-border, var(--border-glass));
   margin-top: auto;
   width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .footer-inner {

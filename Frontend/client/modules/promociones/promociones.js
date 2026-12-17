@@ -76,7 +76,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
 
             <div>
-              <div class="p-3 bg-blue-50/60 rounded-xl mb-4 flex items-center justify-between">
+              <div class="p-3 bg-blue-50/60 rounded-xl mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div class="text-xs text-gray-500">Precio Promo:</div>
                   <div class="font-['Outfit'] font-extrabold text-xl text-deep-obsidian">${formattedPromoPrice}</div>

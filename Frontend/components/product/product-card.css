@@ -70,12 +70,12 @@
 }
 
 .product-card-badge.badge-electric-blue {
-  color: var(--electric-blue);
-  border-color: var(--electric-blue-border);
+  color: #7DD3FC;
+  border-color: rgba(125, 211, 252, 0.45);
 }
 
 .product-card-badge.badge-neon-magenta {
-  color: var(--neon-magenta);
+  color: #FF5CC8;
   border-color: var(--neon-magenta-border);
 }
 
@@ -304,7 +304,7 @@
     min-height: 100%;
     flex-shrink: 0;
     border-right: 1px solid var(--slate-border-light);
-    padding: var(--space-2xs);
+    padding: 1.85rem var(--space-2xs) var(--space-xs) var(--space-2xs);
   }
 
   .product-card-img {
@@ -317,8 +317,14 @@
     top: var(--space-2xs);
     left: var(--space-2xs);
     right: auto;
-    font-size: 0.65rem;
+    max-width: calc(100% - 8px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.58rem;
+    letter-spacing: 0.04em;
     padding: 2px 6px;
+    line-height: 1.25;
   }
 
   .product-card-quick-view {
@@ -380,6 +386,29 @@
   .btn-card-action-icon {
     width: 2.15rem;
     height: 2.15rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .product-card-img-box {
+    width: 108px;
+    min-width: 108px;
+    max-width: 112px;
+    padding: 1.65rem 0.35rem 0.4rem 0.35rem;
+  }
+
+  .product-card-badge {
+    font-size: 0.54rem;
+    padding: 2px 5px;
+  }
+
+  .product-card-body {
+    padding: 0.6rem;
+  }
+
+  .btn-card-quote {
+    padding: 0 0.55rem;
+    font-size: 0.72rem;
   }
 }
 
