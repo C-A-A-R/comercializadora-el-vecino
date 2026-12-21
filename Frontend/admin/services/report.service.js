@@ -1,16 +1,10 @@
 import { CONFIG } from '../../js/config.module.js';
+import { api } from '../../js/api.js';
 
 export const ReportService = {
   async downloadReport(endpoint, defaultFilename) {
-    if (CONFIG.USE_MOCKS) {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      const dummyBlob = new Blob(["%PDF-1.4 Mock PDF Content"], { type: "application/pdf" });
-      this._triggerDownload(dummyBlob, defaultFilename);
-      return;
-    }
-
-    const token = localStorage.getItem('el_vecino_jwt_token') 
-      || sessionStorage.getItem('ev_admin_token') 
+    const token = api.getToken()
+      || sessionStorage.getItem('ev_admin_token')
       || localStorage.getItem('ev_admin_token');
 
     const headers = {};
@@ -18,7 +12,10 @@ export const ReportService = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${CONFIG.API_BASE_URL}/${endpoint}`, {
+    const baseUrl = (CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+    const cleanEndpoint = endpoint.replace(/^\/+/, '');
+
+    const response = await fetch(`${baseUrl}/${cleanEndpoint}`, {
       method: 'GET',
       headers
     });

@@ -3,34 +3,64 @@ import { ProductService } from '../../services/product.service.js';
 import { Toast } from '../../components/ui/Toast.js';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
 import { Switch } from '../../components/ui/Switch.js';
-import { REVIEWS_MOCK } from '../../services/mocks/reviews.mock.js';
+import { Pagination } from '../../components/ui/Pagination.js';
 
 export const ReviewListView = {
   reviews: [],
   filteredReviews: [],
   currentTab: 'all', // 'all' | 'complaints' | 'conformity' | 'visible'
+  currentPage: 1,
+  pageSize: 12,
+  totalItems: 0,
+  totalPages: 1,
+  searchQuery: '',
+  searchDebounceTimer: null,
+
+  normalizeReviews(rawList) {
+    return (rawList || []).map(r => {
+      const copy = { ...r };
+      if (copy.is_complaint === undefined) {
+        copy.is_complaint = (copy.sentiment_label === 'negative') || (copy.rating !== undefined && copy.rating <= 2);
+      }
+      if (copy.is_visible === undefined) {
+        copy.is_visible = !copy.is_complaint && copy.status !== 'hidden';
+      }
+      return copy;
+    });
+  },
+
+  async fetchReviewsPage(page = 1) {
+    this.currentPage = page;
+    const sentimentMap = {
+      complaints: 'negative',
+      conformity: 'positive'
+    };
+    const data = await ReviewService.list({
+      page: this.currentPage,
+      page_size: this.pageSize,
+      search: this.searchQuery || undefined,
+      sentiment_label: sentimentMap[this.currentTab] || undefined
+    });
+    this.reviews = this.normalizeReviews(data?.results || []);
+    this.filteredReviews = [...this.reviews];
+    this.totalItems = data?.total_items ?? this.reviews.length;
+    this.totalPages = data?.total_pages ?? 1;
+    this.currentPage = data?.current_page ?? page;
+  },
 
   async render() {
+    this.currentPage = 1;
+    this.searchQuery = '';
+    this.currentTab = 'all';
     try {
-      const data = await ReviewService.list();
-      this.reviews = (data && data.results && data.results.length > 0) ? data.results : REVIEWS_MOCK;
+      await this.fetchReviewsPage(1);
     } catch (e) {
-      console.error('Error al cargar reseñas, usando datos mock:', e);
-      this.reviews = [...REVIEWS_MOCK];
+      console.error('[ReviewListView] Error al cargar reseñas del backend:', e);
+      this.reviews = [];
+      this.filteredReviews = [];
+      this.totalItems = 0;
+      this.totalPages = 1;
     }
-
-    // Normalizar estados iniciales de reclamo y visibilidad
-    this.reviews.forEach(r => {
-      if (r.is_complaint === undefined) {
-        r.is_complaint = (r.rating <= 2);
-      }
-      if (r.is_visible === undefined) {
-        // Regla: si es reclamo no se visualiza por defecto
-        r.is_visible = !r.is_complaint && r.status !== 'hidden';
-      }
-    });
-
-    this.filteredReviews = [...this.reviews];
 
     const total = this.reviews.length;
     const complaints = this.reviews.filter(r => r.is_complaint).length;
@@ -138,6 +168,16 @@ export const ReviewListView = {
         <!-- Lista / Tarjetas de Reseñas -->
         <div id="reviews-list-container" class="space-y-4">
           ${this.renderReviewItems(this.filteredReviews)}
+        </div>
+
+        <div id="reviews-pagination-container">
+          ${Pagination.render({
+            currentPage: this.currentPage,
+            totalPages: this.totalPages,
+            totalItems: this.totalItems,
+            pageSize: this.pageSize,
+            itemLabel: 'reseñas'
+          })}
         </div>
       </div>
     `;
@@ -303,34 +343,66 @@ export const ReviewListView = {
     if (btnVisible) btnVisible.textContent = `👁️ VISIBLES (${visibleCount})`;
   },
 
-  filter() {
-    const search = document.getElementById('review-search-input')?.value.toLowerCase().trim() || '';
+  async refreshReviews(page = this.currentPage) {
     const container = document.getElementById('reviews-list-container');
     const badge = document.getElementById('reviews-count-badge');
+    const paginationContainer = document.getElementById('reviews-pagination-container');
 
-    this.filteredReviews = this.reviews.filter(r => {
-      let matchTab = true;
-      if (this.currentTab === 'complaints') matchTab = Boolean(r.is_complaint);
-      if (this.currentTab === 'conformity') matchTab = !r.is_complaint;
-      if (this.currentTab === 'visible') matchTab = Boolean(r.is_visible);
+    try {
+      await this.fetchReviewsPage(page);
+    } catch (e) {
+      console.error('[ReviewListView] Error cargando página:', e);
+      Toast.show('Error al cargar reseñas del servidor', 'error');
+      return;
+    }
 
-      const name = (r.customer_name || '').toLowerCase();
-      const product = (r.product_name || '').toLowerCase();
-      const comment = (r.comment || '').toLowerCase();
-      const city = (r.customer_city || '').toLowerCase();
+    if (this.currentTab === 'visible') {
+      this.filteredReviews = this.reviews.filter(r => Boolean(r.is_visible));
+    } else {
+      this.filteredReviews = [...this.reviews];
+    }
 
-      const matchSearch = !search || name.includes(search) || product.includes(search) || comment.includes(search) || city.includes(search);
-
-      return matchTab && matchSearch;
-    });
-
-    if (badge) badge.textContent = `Mostrando ${this.filteredReviews.length} reseñas`;
+    if (badge) badge.textContent = `Mostrando ${this.filteredReviews.length} de ${this.totalItems} reseñas`;
     if (container) container.innerHTML = this.renderReviewItems(this.filteredReviews);
+    if (paginationContainer) {
+      paginationContainer.innerHTML = Pagination.render({
+        currentPage: this.currentPage,
+        totalPages: this.totalPages,
+        totalItems: this.totalItems,
+        pageSize: this.pageSize,
+        itemLabel: 'reseñas'
+      });
+      this.bindPaginationEvents();
+    }
+  },
+
+  filter() {
+    this.refreshReviews(1);
+  },
+
+  bindPaginationEvents() {
+    const paginationContainer = document.getElementById('reviews-pagination-container');
+    Pagination.bind(paginationContainer, {
+      currentPage: this.currentPage,
+      onPageChange: (targetPage) => {
+        this.refreshReviews(targetPage);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+      onPageSizeChange: (nextSize) => {
+        this.pageSize = nextSize;
+        this.refreshReviews(1);
+      }
+    });
   },
 
   bindEvents() {
     const searchInput = document.getElementById('review-search-input');
-    searchInput?.addEventListener('input', () => this.filter());
+    searchInput?.addEventListener('input', () => {
+      this.searchQuery = searchInput.value.trim();
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = setTimeout(() => this.refreshReviews(1), 300);
+    });
+    this.bindPaginationEvents();
 
     // Subpestañas
     document.querySelectorAll('.review-tab-btn').forEach(btn => {

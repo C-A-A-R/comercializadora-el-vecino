@@ -1,198 +1,191 @@
 import { api } from '../../js/api.js';
-import { CONFIG } from '../../js/config.module.js';
-import { PRODUCTS_MOCK } from './mocks/products.mock.js';
 
 function normalizeProduct(p) {
   if (!p) return null;
   const priceNum = Number(p.price) || 0;
   const priceUsd = p.price_usd ? Number(p.price_usd) : (priceNum ? Number((priceNum / 4200).toFixed(2)) : 0);
+
   const primaryCategory = (p.categories_detail && p.categories_detail.length > 0)
     ? { id: p.categories_detail[0].id, name: p.categories_detail[0].category_name }
-    : (p.category_detail ? { id: p.category_detail.id, name: p.category_detail.category_name } : (p.category || { id: null, name: 'General' }));
+    : (p.category_detail
+      ? { id: p.category_detail.id, name: p.category_detail.category_name }
+      : (p.category || { id: null, name: 'General' }));
 
-  const mainImage = p.product_image 
+  const subCategoriesDetail = Array.isArray(p.sub_categories_detail) ? p.sub_categories_detail : [];
+  const subCategoriesIds = Array.isArray(p.sub_categories)
+    ? p.sub_categories
+    : subCategoriesDetail.map(s => s.id).filter(Boolean);
+  const subCategoryNames = subCategoriesDetail
+    .map(s => s.sub_category_name || s.name)
+    .filter(Boolean);
+
+  const mainImage = p.product_image
     || (p.images && p.images[0]?.image)
     || (p.color_images && p.color_images[0]?.color_image)
     || (p.angle_images && p.angle_images[0]?.image)
-    || 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&q=80&w=400';
+    || '';
+
+  const features = Array.isArray(p.features)
+    ? p.features.map(f => ({
+        id: f.id || null,
+        feature_name: f.feature_name || f.key || f.name || '',
+        feature_value: f.feature_value || f.value || '',
+        key: f.feature_name || f.key || f.name || '',
+        value: f.feature_value || f.value || ''
+      }))
+    : [];
 
   return {
     id: p.id,
-    sku: p.sku || p.barcode || p.model || (p.id ? `REF-${p.id}` : ''),
-    barcode: p.barcode || p.sku || '',
     name: p.product_name || p.name || 'Sin nombre',
     product_name: p.product_name || p.name || 'Sin nombre',
-    brand: p.brand || 'El Vecino',
-    model: p.model || p.capacity || 'Estándar',
+    brand: p.brand || '',
+    model: p.model || p.capacity || '',
     capacity: p.capacity || '',
     voltage: p.voltage || '110V',
     price: priceNum,
     price_cop: priceNum,
     price_usd: priceUsd,
-    stock: p.stock !== undefined ? p.stock : 10,
+    stock: p.stock !== undefined ? p.stock : 0,
     is_featured: Boolean(p.is_feature_product ?? p.is_featured),
     is_feature_product: Boolean(p.is_feature_product ?? p.is_featured),
     is_active: p.is_deleted !== undefined ? !p.is_deleted : (p.is_active !== undefined ? p.is_active : true),
     category: primaryCategory,
     category_id: (p.categories && p.categories[0]) || primaryCategory?.id || '',
-    subcategory: p.subcategory || p.sub_category || '',
+    categories_detail: p.categories_detail || [],
+    sub_categories: subCategoriesIds,
+    sub_categories_detail: subCategoriesDetail,
+    sub_category_id: subCategoriesIds[0] || '',
+    subcategory: subCategoryNames.join(', '),
     description: p.description || '',
     product_image: mainImage,
-    images: [{ image: mainImage }],
+    images: mainImage ? [{ image: mainImage }] : [],
+    features,
     total_views: p.total_views || 0,
-    ranking_score: p.ranking_score || 0
+    ranking_score: p.ranking_score || 0,
+    negative_reviews_count: p.negative_reviews_count || 0,
+    has_complaints: Boolean(p.has_complaints)
   };
 }
 
 export const ProductService = {
   async list(filters = {}) {
-    if (CONFIG?.USE_MOCKS) {
-      let filtered = [...PRODUCTS_MOCK];
-      if (filters.search) {
-        const q = filters.search.toLowerCase();
-        filtered = filtered.filter(p => p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q));
-      }
-      if (filters.category) {
-        filtered = filtered.filter(p => p.category.id === parseInt(filters.category, 10));
-      }
-      if (filters.is_active !== undefined) {
-        filtered = filtered.filter(p => p.is_active === (filters.is_active === 'true'));
-      }
-      return { count: filtered.length, results: filtered.map(normalizeProduct) };
-    }
+    const queryParams = new URLSearchParams();
+    if (filters.page) queryParams.set('page', String(filters.page));
+    if (filters.page_size) queryParams.set('page_size', String(filters.page_size));
+    if (filters.search) queryParams.set('search', filters.search);
+    if (filters.category) queryParams.set('category', String(filters.category));
+    if (filters.is_featured !== undefined) queryParams.set('is_feature_product', String(filters.is_featured));
 
-    try {
-      const queryParams = new URLSearchParams();
-      if (filters.search) queryParams.set('search', filters.search);
-      if (filters.category) queryParams.set('category', filters.category);
-      if (filters.is_featured !== undefined) queryParams.set('is_feature_product', filters.is_featured);
+    const queryString = queryParams.toString();
+    const endpoint = queryString ? `/products/?${queryString}` : '/products/';
+    const response = await api.get(endpoint);
 
-      const queryString = queryParams.toString();
-      const endpoint = queryString ? `/products/?${queryString}` : '/products/';
-      const response = await api.get(endpoint);
+    const rawList = response?.results || (Array.isArray(response) ? response : []);
+    const results = rawList.map(normalizeProduct);
+    const totalItems = response?.total_items ?? response?.count ?? results.length;
+    const pageSize = response?.page_size ?? filters.page_size ?? 12;
+    const totalPages = response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize));
+    const currentPage = response?.current_page ?? filters.page ?? 1;
 
-      const rawList = response?.results || (Array.isArray(response) ? response : []);
-      const results = rawList.map(normalizeProduct);
-
-      return {
-        count: response?.total_items || results.length,
-        results
-      };
-    } catch (error) {
-      console.warn('[ProductService] Error al conectar con el backend, usando fallback:', error);
-      return { count: PRODUCTS_MOCK.length, results: PRODUCTS_MOCK.map(normalizeProduct) };
-    }
+    return {
+      count: totalItems,
+      total_items: totalItems,
+      total_pages: totalPages,
+      current_page: currentPage,
+      page_size: pageSize,
+      next: response?.next || null,
+      previous: response?.previous || null,
+      results
+    };
   },
 
   async getById(id) {
-    if (CONFIG?.USE_MOCKS) {
-      const prod = PRODUCTS_MOCK.find(p => p.id === parseInt(id, 10) || p.id === id);
-      return prod ? normalizeProduct(prod) : null;
-    }
-
-    try {
-      const data = await api.get(`/products/${id}/`);
-      return normalizeProduct(data);
-    } catch (error) {
-      console.error(`[ProductService] Error al obtener producto ${id}:`, error);
-      return null;
-    }
+    const data = await api.get(`/products/${id}/`);
+    return normalizeProduct(data);
   },
 
   async save(data) {
-    if (CONFIG?.USE_MOCKS) {
-      if (data.id) {
-        const idx = PRODUCTS_MOCK.findIndex(p => p.id === parseInt(data.id, 10));
-        if (idx !== -1) PRODUCTS_MOCK[idx] = { ...PRODUCTS_MOCK[idx], ...data };
-      } else {
-        const newProduct = {
-          id: Date.now(),
-          ...data
-        };
-        PRODUCTS_MOCK.push(newProduct);
-      }
-      return { success: true };
-    }
-
     const payload = {
       product_name: data.name || data.product_name,
-      sku: data.sku || data.barcode || '',
-      barcode: data.barcode || data.sku || '',
       brand: data.brand || '',
       capacity: data.capacity || data.model || '',
       voltage: data.voltage || '110V',
-      subcategory: data.subcategory || '',
-      price: data.price !== undefined 
-        ? Number(data.price) 
+      price: data.price !== undefined
+        ? Number(data.price)
         : (data.price_usd ? Number(data.price_usd) * 4200 : 0),
       description: data.description || '',
       is_feature_product: Boolean(data.is_featured ?? data.is_feature_product)
     };
 
-    if (data.category_id) {
-      payload.categories = [parseInt(data.category_id, 10)];
-    } else if (Array.isArray(data.categories)) {
-      payload.categories = data.categories;
+    if (Array.isArray(data.sub_categories) && data.sub_categories.length > 0) {
+      payload.sub_categories = data.sub_categories.map(id => parseInt(id, 10)).filter(Boolean);
+    } else if (data.sub_category_id) {
+      payload.sub_categories = [parseInt(data.sub_category_id, 10)];
     }
 
-    if (data.id) {
-      return await api.patch(`/products/${data.id}/`, payload);
-    } else {
-      return await api.post('/products/', payload);
+    const savedProduct = data.id
+      ? await api.patch(`/products/${data.id}/`, payload)
+      : await api.post('/products/', payload);
+
+    const productId = savedProduct?.id || data.id;
+
+    // Sincronizar características técnicas en /api/product-features/
+    if (productId) {
+      if (Array.isArray(data.deleted_feature_ids)) {
+        for (const featId of data.deleted_feature_ids) {
+          await api.delete(`/product-features/${featId}/`);
+        }
+      }
+
+      if (Array.isArray(data.features)) {
+        for (const feat of data.features) {
+          const feature_name = (feat.feature_name || feat.key || '').trim();
+          const feature_value = (feat.feature_value || feat.value || '').trim();
+          if (!feature_name) continue;
+
+          if (feat.id) {
+            await api.patch(`/product-features/${feat.id}/`, {
+              product: productId,
+              feature_name,
+              feature_value
+            });
+          } else {
+            await api.post('/product-features/', {
+              product: productId,
+              feature_name,
+              feature_value
+            });
+          }
+        }
+      }
     }
+
+    return savedProduct;
   },
 
   async toggleFeatured(id, currentStatus) {
-    if (CONFIG?.USE_MOCKS) {
-      const prod = PRODUCTS_MOCK.find(p => p.id === id);
-      if (prod) prod.is_featured = !currentStatus;
-      return { success: true, is_featured: !currentStatus };
-    }
-
     return await api.patch(`/products/${id}/`, {
       is_feature_product: !currentStatus
     });
   },
 
   async deactivate(id) {
-    if (CONFIG?.USE_MOCKS) {
-      const prod = PRODUCTS_MOCK.find(p => p.id === id || p.id === parseInt(id, 10));
-      if (prod) prod.is_active = false;
-      return { success: true, is_active: false };
-    }
-
-    // En Django BaseViewSet, DELETE aplica el borrado lógico seguro
     return await api.delete(`/products/${id}/`);
   },
 
   async activate(id) {
-    if (CONFIG?.USE_MOCKS) {
-      const prod = PRODUCTS_MOCK.find(p => p.id === id || p.id === parseInt(id, 10));
-      if (prod) prod.is_active = true;
-      return { success: true, is_active: true };
-    }
     return await api.patch(`/products/${id}/`, { is_active: true, is_deleted: false });
   },
 
   async delete(id) {
-    if (CONFIG?.USE_MOCKS) {
-      const idx = PRODUCTS_MOCK.findIndex(p => p.id === id || p.id === parseInt(id, 10));
-      if (idx !== -1) PRODUCTS_MOCK.splice(idx, 1);
-      return { success: true };
-    }
     return await api.delete(`/products/${id}/`);
   },
 
   async toggleActive(id, isActive) {
-    if (CONFIG?.USE_MOCKS) {
-      const prod = PRODUCTS_MOCK.find(p => p.id === id || p.id === parseInt(id, 10));
-      if (prod) prod.is_active = isActive;
-      return { success: true, is_active: isActive };
-    }
     if (!isActive) {
       return await api.delete(`/products/${id}/`);
-    } else {
-      return await api.patch(`/products/${id}/`, { is_active: true, is_deleted: false });
     }
+    return await api.patch(`/products/${id}/`, { is_active: true, is_deleted: false });
   }
 };

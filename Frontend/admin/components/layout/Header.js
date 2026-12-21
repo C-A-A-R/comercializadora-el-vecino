@@ -5,6 +5,35 @@ import { SpecialDatesService } from '../../services/special-dates.service.js';
 import { updateFavicon } from './Sidebar.js';
 
 let cachedAlerts = [];
+const SEEN_DATES_KEY = 'el_vecino_seen_special_dates';
+
+function getSeenDateKeys() {
+  try {
+    const raw = localStorage.getItem(SEEN_DATES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function markDateKeysAsSeen(dates) {
+  try {
+    const currentYear = new Date().getFullYear();
+    const existing = new Set(getSeenDateKeys());
+    (dates || []).forEach(d => {
+      existing.add(`${d.slug || d.id}_${currentYear}`);
+    });
+    localStorage.setItem(SEEN_DATES_KEY, JSON.stringify(Array.from(existing)));
+  } catch (e) {
+    console.warn('[Header] Error guardando fechas vistas:', e);
+  }
+}
+
+function isDateSeen(d) {
+  const currentYear = new Date().getFullYear();
+  return getSeenDateKeys().includes(`${d.slug || d.id}_${currentYear}`);
+}
 
 export function renderHeader() {
   const user = AuthGuard.getUser() || { name: 'Administrador', role: 'admin' };
@@ -106,13 +135,43 @@ export function renderHeader() {
   `;
 }
 
-async function loadUpcomingAlerts() {
+async function loadUpcomingAlerts(markAsReadOnLoad = false) {
   try {
-    cachedAlerts = await SpecialDatesService.getUpcomingAlerts();
+    const [activeRes, upcomingDates] = await Promise.all([
+      SpecialDatesService.getActiveAlerts().catch(() => ({ unread_count: 0, results: [] })),
+      SpecialDatesService.getUpcomingAlerts().catch(() => [])
+    ]);
+
+    const backendUnread = Array.isArray(activeRes?.results) ? activeRes.results : [];
+    const unseenDates = (upcomingDates || []).filter(d => !isDateSeen(d));
+
+    cachedAlerts = [
+      ...backendUnread.map(a => ({
+        kind: 'backend',
+        id: a.id,
+        name: a.title,
+        description: a.message?.replace(/<[^>]*>/g, '') || '',
+        days_until: a.days_until_event,
+        next_occurrence_formatted: a.created_at ? new Date(a.created_at).toLocaleDateString('es-ES') : 'Reciente',
+        unread: !a.is_read
+      })),
+      ...upcomingDates.map(d => ({
+        kind: 'date',
+        id: d.id,
+        slug: d.slug,
+        name: d.name,
+        description: d.suggested_strategy || d.description || 'Temporada comercial activa',
+        days_until: d.days_until,
+        next_occurrence_formatted: d.next_occurrence_formatted,
+        unread: !isDateSeen(d)
+      }))
+    ];
+
+    const unreadCount = backendUnread.length + unseenDates.length;
     const badge = document.getElementById('notifications-badge');
     if (badge) {
-      if (cachedAlerts.length > 0) {
-        badge.textContent = cachedAlerts.length;
+      if (unreadCount > 0 && !markAsReadOnLoad) {
+        badge.textContent = unreadCount;
         badge.classList.remove('hidden');
       } else {
         badge.classList.add('hidden');
@@ -120,38 +179,49 @@ async function loadUpcomingAlerts() {
     }
 
     const listEl = document.getElementById('notifications-list');
-    if (!listEl) return;
-
-    if (cachedAlerts.length === 0) {
-      listEl.innerHTML = `
-        <div class="p-6 text-center text-gray-400 space-y-1">
-          <span class="material-symbols-outlined text-3xl text-gray-300">event_available</span>
-          <p class="text-xs font-semibold text-gray-600">No hay fechas especiales próximas</p>
-          <p class="text-[11px] text-gray-400">Todas las temporadas comerciales están al día.</p>
-        </div>
-      `;
-      return;
+    if (listEl) {
+      if (cachedAlerts.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-6 text-center text-gray-400 space-y-1">
+            <span class="material-symbols-outlined text-3xl text-gray-300">event_available</span>
+            <p class="text-xs font-semibold text-gray-600">No hay notificaciones pendientes</p>
+            <p class="text-[11px] text-gray-400">Todas las temporadas comerciales están al día.</p>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = cachedAlerts.map(alert => `
+          <div class="p-2.5 rounded-xl ${alert.unread && !markAsReadOnLoad ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-100'} hover:bg-blue-50/60 border transition space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-xs text-deep-obsidian flex items-center gap-1.5">
+                ${alert.unread && !markAsReadOnLoad ? '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse flex-shrink-0"></span>' : ''}
+                ${alert.name}
+              </span>
+              ${alert.days_until !== null && alert.days_until !== undefined ? `
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 whitespace-nowrap">
+                  En ${alert.days_until} días
+                </span>
+              ` : ''}
+            </div>
+            <p class="text-[11px] text-gray-600 leading-tight line-clamp-2">
+              ${alert.description}
+            </p>
+            <p class="text-[10px] text-gray-400">
+              Fecha: ${alert.next_occurrence_formatted}
+            </p>
+          </div>
+        `).join('');
+      }
     }
 
-    listEl.innerHTML = cachedAlerts.map(alert => `
-      <div class="p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/60 border border-slate-100 transition space-y-1">
-        <div class="flex items-center justify-between">
-          <span class="font-bold text-xs text-deep-obsidian flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-            ${alert.name}
-          </span>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">
-            En ${alert.days_until} días
-          </span>
-        </div>
-        <p class="text-[11px] text-gray-600 leading-tight">
-          ${alert.suggested_strategy || alert.description || 'Temporada comercial activa'}
-        </p>
-        <p class="text-[10px] text-gray-400">
-          Fecha: ${alert.next_occurrence_formatted}
-        </p>
-      </div>
-    `).join('');
+    // Al abrir el panel de notificaciones, marcar como vistas en el backend y en local
+    if (markAsReadOnLoad) {
+      if (backendUnread.length > 0) {
+        await SpecialDatesService.markAllAlertsRead().catch(() => {});
+      }
+      if (upcomingDates.length > 0) {
+        markDateKeysAsSeen(upcomingDates);
+      }
+    }
   } catch (err) {
     console.warn('[Header] Error cargando recordatorios:', err);
   }
@@ -173,7 +243,7 @@ export function bindHeaderEvents() {
       if (isHidden) {
         notifDropdown.classList.remove('hidden');
         notifBtn.setAttribute('aria-expanded', 'true');
-        loadUpcomingAlerts();
+        loadUpcomingAlerts(true);
       } else {
         notifDropdown.classList.add('hidden');
         notifBtn.setAttribute('aria-expanded', 'false');

@@ -1,19 +1,17 @@
 import { api } from '../../js/api.js';
-import { CONFIG } from '../../js/config.module.js';
-import { PROMOTIONS_MOCK } from './mocks/promotions.mock.js';
 
 function normalizePromotion(p) {
   if (!p) return null;
   const firstProd = p.promotion_products?.[0];
 
   const discType = p.discount_type || p.discounted_type || 'percentage';
-  const discVal = Number(p.discount_value !== undefined ? p.discount_value : (p.discounted_value !== undefined ? p.discounted_value : 10)) || 0;
+  const discVal = Number(p.discount_value !== undefined ? p.discount_value : (p.discounted_value !== undefined ? p.discounted_value : 0)) || 0;
 
-  const prodImage = (p.product && (p.product.images?.[0]?.image || p.product.product_image || p.product.image)) || 
-                    (firstProd && (firstProd.image || firstProd.product_image)) || 
-                    p.image || 
-                    p.image_url || 
-                    'https://via.placeholder.com/60';
+  const prodImage = (p.product && (p.product.images?.[0]?.image || p.product.product_image || p.product.image))
+    || (firstProd && (firstProd.image || firstProd.product_image))
+    || p.image
+    || p.image_url
+    || '';
 
   return {
     id: p.id,
@@ -45,64 +43,55 @@ function normalizePromotion(p) {
 
 export const PromotionService = {
   async list(filters = {}) {
-    if (CONFIG?.USE_MOCKS) {
-      return this._filterMock(PROMOTIONS_MOCK, filters);
+    const queryParams = new URLSearchParams();
+    if (filters.page) queryParams.set('page', String(filters.page));
+    if (filters.page_size) queryParams.set('page_size', String(filters.page_size));
+    if (filters.search) queryParams.set('search', filters.search);
+
+    const queryString = queryParams.toString();
+    const endpoint = queryString
+      ? `/promotions/discounted-promotions/?${queryString}`
+      : '/promotions/discounted-promotions/';
+
+    const response = await api.get(endpoint);
+    const rawList = response?.results || (Array.isArray(response) ? response : []);
+    let results = rawList.map(normalizePromotion);
+
+    if (filters.status) {
+      const now = new Date();
+      results = results.filter(p => {
+        const start = new Date(p.start_date);
+        const end = new Date(p.end_date);
+        if (filters.status === 'active') return p.is_active && now >= start && now <= end;
+        if (filters.status === 'pending') return p.is_active && now < start;
+        if (filters.status === 'expired') return !p.is_active || now > end;
+        return true;
+      });
     }
-    try {
-      const queryParams = new URLSearchParams();
-      if (filters.search) queryParams.set('search', filters.search);
 
-      const queryString = queryParams.toString();
-      const endpoint = queryString 
-        ? `/promotions/discounted-promotions/?${queryString}` 
-        : '/promotions/discounted-promotions/';
+    const totalItems = response?.total_items ?? response?.count ?? results.length;
+    const pageSize = response?.page_size ?? filters.page_size ?? 12;
+    const totalPages = response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize));
+    const currentPage = response?.current_page ?? filters.page ?? 1;
 
-      const response = await api.get(endpoint);
-      const rawList = response?.results || (Array.isArray(response) ? response : []);
-      if (rawList.length === 0) {
-        return this._filterMock(PROMOTIONS_MOCK, filters);
-      }
-      let results = rawList.map(normalizePromotion);
-
-      if (filters.status) {
-        const now = new Date();
-        results = results.filter(p => {
-          const start = new Date(p.start_date);
-          const end = new Date(p.end_date);
-          if (filters.status === 'active') return p.is_active && now >= start && now <= end;
-          if (filters.status === 'pending') return p.is_active && now < start;
-          if (filters.status === 'expired') return !p.is_active || now > end;
-          return true;
-        });
-      }
-
-      return {
-        count: response?.total_items || results.length,
-        results
-      };
-    } catch (err) {
-      console.warn('[PromotionService] Backend no disponible, usando mocks fallback:', err);
-      return this._filterMock(PROMOTIONS_MOCK, filters);
-    }
+    return {
+      count: totalItems,
+      total_items: totalItems,
+      total_pages: totalPages,
+      current_page: currentPage,
+      page_size: pageSize,
+      next: response?.next || null,
+      previous: response?.previous || null,
+      results
+    };
   },
 
   async getById(id) {
-    if (CONFIG?.USE_MOCKS) {
-      const item = PROMOTIONS_MOCK.find(p => p.id === Number(id));
-      if (!item) throw new Error('Promoción no encontrada');
-      return normalizePromotion(item);
-    }
     const data = await api.get(`/promotions/discounted-promotions/${id}/`);
     return normalizePromotion(data);
   },
 
   async create(data) {
-    if (CONFIG?.USE_MOCKS) {
-      const newPromo = { id: Date.now(), ...data };
-      PROMOTIONS_MOCK.unshift(newPromo);
-      return normalizePromotion(newPromo);
-    }
-
     const payload = {
       name: data.name,
       description: data.description || '',
@@ -124,14 +113,6 @@ export const PromotionService = {
   },
 
   async update(id, data) {
-    if (CONFIG?.USE_MOCKS) {
-      const idx = PROMOTIONS_MOCK.findIndex(p => p.id === Number(id));
-      if (idx !== -1) {
-        PROMOTIONS_MOCK[idx] = { ...PROMOTIONS_MOCK[idx], ...data };
-        return normalizePromotion(PROMOTIONS_MOCK[idx]);
-      }
-    }
-
     const payload = {
       name: data.name,
       description: data.description || '',
@@ -148,101 +129,38 @@ export const PromotionService = {
       payload.image = data.image;
     }
 
-    try {
-      const response = await api.patch(`/promotions/discounted-promotions/${id}/`, payload);
-      return normalizePromotion(response);
-    } catch {
-      return { success: true };
-    }
+    const response = await api.patch(`/promotions/discounted-promotions/${id}/`, payload);
+    return normalizePromotion(response);
   },
 
   async updateWhatsappTemplate(id, message) {
-    if (CONFIG?.USE_MOCKS) {
-      const item = PROMOTIONS_MOCK.find(p => p.id === Number(id));
-      if (item) {
-        item.whatsapp_message = message;
-      }
-      return { success: true, whatsapp_message: message };
-    }
-    try {
-      return await api.patch(`/promotions/discounted-promotions/${id}/`, {
-        whatsapp_message: message
-      });
-    } catch (e) {
-      const item = PROMOTIONS_MOCK.find(p => p.id === Number(id));
-      if (item) item.whatsapp_message = message;
-      return { success: true, whatsapp_message: message };
-    }
+    return await api.patch(`/promotions/discounted-promotions/${id}/`, {
+      whatsapp_message: message
+    });
   },
 
   async toggleActive(id, isActive) {
-    if (CONFIG?.USE_MOCKS) {
-      const item = PROMOTIONS_MOCK.find(p => p.id === Number(id));
-      if (item) item.is_active = isActive;
-      return item;
-    }
-
     if (!isActive) {
       return await api.delete(`/promotions/discounted-promotions/${id}/`);
-    } else {
-      const futureDate = new Date(Date.now() + 30 * 86400000).toISOString();
-      return await api.patch(`/promotions/discounted-promotions/${id}/`, { end_date: futureDate });
     }
+    const futureDate = new Date(Date.now() + 30 * 86400000).toISOString();
+    return await api.patch(`/promotions/discounted-promotions/${id}/`, { end_date: futureDate });
   },
 
   async renewPromotion(id, days = 30, customEndDate = null) {
     const newStart = new Date().toISOString();
-    const newEnd = customEndDate 
-      ? new Date(customEndDate).toISOString() 
+    const newEnd = customEndDate
+      ? new Date(customEndDate).toISOString()
       : new Date(Date.now() + days * 86400000).toISOString();
 
-    if (CONFIG?.USE_MOCKS) {
-      const item = PROMOTIONS_MOCK.find(p => p.id === Number(id));
-      if (item) {
-        item.start_date = newStart;
-        item.end_date = newEnd;
-        item.is_active = true;
-      }
-      return item;
-    }
-
-    try {
-      return await api.patch(`/promotions/discounted-promotions/${id}/`, {
-        start_date: newStart,
-        end_date: newEnd,
-        is_active: true
-      });
-    } catch {
-      return { success: true };
-    }
+    return await api.patch(`/promotions/discounted-promotions/${id}/`, {
+      start_date: newStart,
+      end_date: newEnd,
+      is_active: true
+    });
   },
 
   async delete(id) {
-    if (CONFIG?.USE_MOCKS) {
-      const idx = PROMOTIONS_MOCK.findIndex(p => p.id === Number(id));
-      if (idx !== -1) PROMOTIONS_MOCK.splice(idx, 1);
-      return { success: true };
-    }
     return await api.delete(`/promotions/discounted-promotions/${id}/`);
-  },
-
-  _filterMock(data, filters) {
-    let result = [...data];
-    if (filters.search) {
-      const term = filters.search.toLowerCase();
-      result = result.filter(p => p.name.toLowerCase().includes(term) || p.product?.name?.toLowerCase().includes(term));
-    }
-    if (filters.status) {
-      const now = new Date();
-      result = result.filter(p => {
-        const start = new Date(p.start_date);
-        const end = new Date(p.end_date);
-        if (filters.status === 'active') return p.is_active && now >= start && now <= end;
-        if (filters.status === 'pending') return p.is_active && now < start;
-        if (filters.status === 'expired') return !p.is_active || now > end;
-        return true;
-      });
-    }
-    return { count: result.length, results: result.map(normalizePromotion) };
   }
 };

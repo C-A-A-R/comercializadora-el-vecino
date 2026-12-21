@@ -44,6 +44,17 @@ function renderLoadingSkeletons(container) {
 /**
  * Carga las categorías y el conteo de modelos desde el backend Django
  */
+function resolveCategoryImageUrl(cat) {
+  const rawUrl = cat.image || cat.image_url || cat.thumbnail || "";
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  if (/^(https?:\/\/|data:|blob:|\/|\.\.?\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `./${trimmed}`;
+}
+
 async function loadCategories() {
   const container = document.getElementById("categoryCardsGrid");
   if (!container) return;
@@ -51,7 +62,6 @@ async function loadCategories() {
   renderLoadingSkeletons(container);
 
   try {
-    // Consultar categorías y productos en paralelo para conteo exacto
     const [categories, products] = await Promise.all([
       window.ProductApi ? window.ProductApi.getCategories() : Promise.resolve([]),
       window.ProductApi ? window.ProductApi.getProducts().catch(() => []) : Promise.resolve([])
@@ -71,7 +81,6 @@ async function loadCategories() {
       return;
     }
 
-    // Calcular conteo de modelos por categoría
     const countsMap = {};
     if (Array.isArray(products)) {
       products.forEach(p => {
@@ -87,46 +96,43 @@ async function loadCategories() {
       });
     }
 
-    // Badges temáticos rotativos de estilo Neo-Tech
-    const badgeThemes = [
-      'badge-neon-cyan',
-      'badge-electric-blue',
-      'badge-neon-magenta',
-      'badge-neon-amber'
-    ];
-
-    container.innerHTML = categories.map((cat, idx) => {
-      const badgeClass = badgeThemes[idx % badgeThemes.length];
-      const modelCount = countsMap[String(cat.id)] || (cat.count ? Number(cat.count) : 0);
-      const countLabel = modelCount > 0 ? `${modelCount} ${modelCount === 1 ? 'Modelo' : 'Modelos'}` : 'Línea Oficial';
+    container.innerHTML = categories.map((cat) => {
+      const imgUrl = resolveCategoryImageUrl(cat);
+      const count = countsMap[String(cat.id)] || 0;
       const targetUrl = `./client/modules/product/product.html?cat=${encodeURIComponent(cat.id)}`;
+
+      const placeholderHtml = `
+        <div class="category-card-placeholder" style="display: ${imgUrl ? 'none' : 'flex'};">
+          <span class="material-symbols-outlined">${cat.icon || 'inventory_2'}</span>
+          <span>Sin imagen</span>
+        </div>
+      `;
 
       return `
         <article class="category-card" data-category-id="${cat.id}">
-          <div class="category-card-img-wrap" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
-            ${cat.image ? `
-              <img class="category-card-img" src="${cat.image}" alt="${cat.name}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-              <div class="no-img-placeholder" style="display: none; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
-                <span class="material-symbols-outlined" style="font-size: 52px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${cat.icon || 'inventory_2'}</span>
-                <span style="font-size: 11px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen</span>
-              </div>
-            ` : `
-              <div class="no-img-placeholder" style="display: flex; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
-                <span class="material-symbols-outlined" style="font-size: 52px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${cat.icon || 'inventory_2'}</span>
-                <span style="font-size: 11px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen</span>
-              </div>
-            `}
+          <div class="category-card-img-wrap">
+            <span class="category-count-badge">${count} ${count === 1 ? 'modelo' : 'modelos'}</span>
+            ${imgUrl ? `
+              <img
+                class="category-card-img"
+                src="${imgUrl}"
+                alt="${cat.name}"
+                loading="lazy"
+                decoding="async"
+                onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';"
+              >
+            ` : ''}
+            ${placeholderHtml}
           </div>
           <div class="category-card-body">
             <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
-              <h3 class="category-title" style="font-size: var(--font-size-lg); font-weight: 700;">${cat.name}</h3>
-              <span class="badge ${badgeClass}">${countLabel}</span>
+              <h3 class="category-title">${cat.name}</h3>
             </div>
             <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1; line-height: 1.5;">
               ${cat.description || 'Equipamiento mayorista certificado con garantía oficial directa y entrega en bodega.'}
             </p>
             <a href="${targetUrl}" class="btn btn-outline btn-full justify-between" aria-label="Ver fichas de ${cat.name}">
-              <span>Ver Fichas Técnicas</span>
+              <span>Ver Productos Relacionados</span>
               <span class="material-symbols-outlined">arrow_forward</span>
             </a>
           </div>

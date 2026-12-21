@@ -408,7 +408,6 @@ const Navbar = {
           </div>
         </div>
       </header>
-      <div class="header-spacer" aria-hidden="true"></div>
     `;
 
     if (target.tagName && target.tagName.toLowerCase() === 'header') {

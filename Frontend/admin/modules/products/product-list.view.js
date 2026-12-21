@@ -1,4 +1,5 @@
 import { ProductService } from '../../services/product.service.js';
+import { CategoryService } from '../../services/category.service.js';
 import { DataTable } from '../../components/ui/DataTable.js';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
 import { Toast } from '../../components/ui/Toast.js';
@@ -6,13 +7,117 @@ import { Toast } from '../../components/ui/Toast.js';
 export const ProductListView = {
   allProducts: [],
   products: [],
+  categories: [],
   columns: [],
   actions: [],
+  currentPage: 1,
+  pageSize: 12,
+  totalItems: 0,
+  totalPages: 1,
+  searchQuery: '',
+  selectedCategory: '',
+  searchDebounceTimer: null,
 
-  async render() {
-    const data = await ProductService.list();
+  async fetchPage(page = 1) {
+    this.currentPage = page;
+    const data = await ProductService.list({
+      page: this.currentPage,
+      page_size: this.pageSize,
+      search: this.searchQuery || undefined,
+      category: this.selectedCategory || undefined
+    });
     this.allProducts = data.results || [];
     this.products = [...this.allProducts];
+    this.totalItems = data.total_items ?? this.products.length;
+    this.totalPages = data.total_pages ?? 1;
+    this.currentPage = data.current_page ?? page;
+  },
+
+  renderPagination() {
+    if (this.totalItems === 0) return '';
+
+    const startItem = (this.currentPage - 1) * this.pageSize + 1;
+    const endItem = Math.min(this.currentPage * this.pageSize, this.totalItems);
+
+    const pages = [];
+    const maxVisible = 5;
+    let startPage = Math.max(1, this.currentPage - Math.floor(maxVisible / 2));
+    let endPage = Math.min(this.totalPages, startPage + maxVisible - 1);
+    if (endPage - startPage + 1 < maxVisible) {
+      startPage = Math.max(1, endPage - maxVisible + 1);
+    }
+
+    if (startPage > 1) {
+      pages.push(1);
+      if (startPage > 2) pages.push('...');
+    }
+    for (let p = startPage; p <= endPage; p++) {
+      pages.push(p);
+    }
+    if (endPage < this.totalPages) {
+      if (endPage < this.totalPages - 1) pages.push('...');
+      pages.push(this.totalPages);
+    }
+
+    return `
+      <div class="bg-white px-4 py-3 rounded-xl border border-slate-border shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-3 text-xs text-gray-600">
+          <span>
+            Mostrando <strong class="text-deep-obsidian">${startItem}–${endItem}</strong> de <strong class="text-deep-obsidian">${this.totalItems}</strong> productos
+          </span>
+          <select id="product-page-size" class="px-2 py-1 bg-slate-surface border border-slate-border rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-electric-blue cursor-pointer">
+            ${[12, 24, 48, 60].map(size => `
+              <option value="${size}" ${this.pageSize === size ? 'selected' : ''}>${size} / productos</option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            data-page="${this.currentPage - 1}"
+            ${this.currentPage <= 1 ? 'disabled' : ''}
+            class="btn-page-nav px-2.5 py-1.5 rounded-lg border border-slate-border text-xs font-semibold transition flex items-center gap-1 ${this.currentPage <= 1 ? 'text-gray-300 bg-gray-50 cursor-not-allowed' : 'text-gray-700 hover:bg-slate-surface cursor-pointer'}"
+          >
+            <span class="material-symbols-outlined text-sm">chevron_left</span>
+            Anterior
+          </button>
+
+          ${pages.map(p => p === '...'
+            ? '<span class="px-2 text-xs text-gray-400">...</span>'
+            : `<button
+                type="button"
+                data-page="${p}"
+                class="btn-page-nav min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition cursor-pointer ${p === this.currentPage
+                  ? 'bg-electric-blue text-white shadow-sm'
+                  : 'text-gray-700 hover:bg-slate-surface border border-slate-border'}"
+              >${p}</button>`
+          ).join('')}
+
+          <button
+            type="button"
+            data-page="${this.currentPage + 1}"
+            ${this.currentPage >= this.totalPages ? 'disabled' : ''}
+            class="btn-page-nav px-2.5 py-1.5 rounded-lg border border-slate-border text-xs font-semibold transition flex items-center gap-1 ${this.currentPage >= this.totalPages ? 'text-gray-300 bg-gray-50 cursor-not-allowed' : 'text-gray-700 hover:bg-slate-surface cursor-pointer'}"
+          >
+            Siguiente
+            <span class="material-symbols-outlined text-sm">chevron_right</span>
+          </button>
+        </div>
+      </div>
+    `;
+  },
+
+  async render() {
+    this.currentPage = 1;
+    this.searchQuery = '';
+    this.selectedCategory = '';
+
+    const [, catRes] = await Promise.all([
+      this.fetchPage(1),
+      CategoryService.listCategories().catch(() => ({ results: [] }))
+    ]);
+    this.categories = catRes?.results || [];
 
     this.columns = [
       { 
@@ -57,11 +162,17 @@ export const ProductListView = {
         label: 'Categoría & Subcategoría', 
         render: (val, row) => {
           const catName = val?.name || row.category_name || (row.categories_detail && row.categories_detail[0]?.category_name) || '-';
-          const subcat = row.subcategory || '';
+          const subNames = Array.isArray(row.sub_categories_detail) && row.sub_categories_detail.length > 0
+            ? row.sub_categories_detail.map(s => s.sub_category_name).filter(Boolean)
+            : (row.subcategory ? row.subcategory.split(',').map(s => s.trim()).filter(Boolean) : []);
           return `
             <div class="space-y-1">
               <span class="px-2.5 py-1 bg-slate-surface border border-slate-border rounded-md text-xs font-semibold text-gray-700 block w-max">${catName}</span>
-              ${subcat ? `<span class="px-2 py-0.5 bg-blue-50/70 border border-blue-200/60 rounded text-[11px] font-medium text-electric-blue block w-max">${subcat}</span>` : ''}
+              <div class="flex flex-wrap gap-1">
+                ${subNames.length > 0
+                  ? subNames.map(sub => `<span class="px-2 py-0.5 bg-blue-50/70 border border-blue-200/60 rounded text-[11px] font-medium text-electric-blue inline-block w-max">${sub}</span>`).join('')
+                  : '<span class="text-[11px] text-gray-400 italic">Sin subcategoría</span>'}
+              </div>
             </div>
           `;
         }
@@ -101,16 +212,8 @@ export const ProductListView = {
       { name: 'delete', label: 'Borrar', icon: 'delete' }
     ];
 
-    const categories = Array.from(
-      new Set(
-        this.allProducts
-          .map(p => p.category?.name || p.category_name)
-          .filter(Boolean)
-      )
-    ).sort();
-
-    const categoryOptionsHtml = categories
-      .map(cat => `<option value="${cat}">${cat}</option>`)
+    const categoryOptionsHtml = this.categories
+      .map(cat => `<option value="${cat.id}">${cat.name || cat.category_name}</option>`)
       .join('');
 
     const tableComponent = new DataTable({ columns: this.columns, data: this.products, actions: this.actions });
@@ -162,6 +265,10 @@ export const ProductListView = {
           ${tableComponent.render()}
         </div>
 
+        <div id="product-pagination-container">
+          ${this.renderPagination()}
+        </div>
+
         <!-- MODAL PARA VER DETALLES DEL PRODUCTO -->
         <dialog id="modal-product-detail" class="rounded-2xl border border-slate-border shadow-2xl p-0 max-w-2xl w-full backdrop:bg-slate-900/65">
           <div class="bg-white rounded-2xl w-full overflow-hidden">
@@ -183,44 +290,23 @@ export const ProductListView = {
     `;
   },
 
-  filterProducts() {
-    const searchInput = document.getElementById('product-search-input');
-    const categorySelect = document.getElementById('product-category-filter');
+  async refreshTable(page = this.currentPage) {
+    const container = document.getElementById('product-table-container');
+    const paginationContainer = document.getElementById('product-pagination-container');
     const clearBtn = document.getElementById('product-search-clear');
 
-    const query = (searchInput?.value || '').toLowerCase().trim();
-    const category = categorySelect?.value || '';
-
     if (clearBtn) {
-      if (query.length > 0) {
-        clearBtn.classList.remove('hidden');
-      } else {
-        clearBtn.classList.add('hidden');
-      }
+      clearBtn.classList.toggle('hidden', !this.searchQuery);
     }
 
-    this.products = this.allProducts.filter(product => {
-      const name = (product.name || product.product_name || '').toLowerCase();
-      const brand = (product.brand || '').toLowerCase();
-      const model = (product.model || product.capacity || '').toLowerCase();
-      const cat = (product.category?.name || product.category_name || '').toLowerCase();
-      const subcat = (product.subcategory || '').toLowerCase();
+    try {
+      await this.fetchPage(page);
+    } catch (err) {
+      console.error('[ProductListView] Error cargando página:', err);
+      Toast.show('Error al cargar productos del servidor', 'error');
+      return;
+    }
 
-      const matchesQuery = !query || 
-        name.includes(query) || 
-        brand.includes(query) || 
-        model.includes(query) || 
-        cat.includes(query) ||
-        subcat.includes(query);
-
-      const matchesCategory = !category || 
-        (product.category?.name === category) || 
-        (product.category_name === category);
-
-      return matchesQuery && matchesCategory;
-    });
-
-    const container = document.getElementById('product-table-container');
     if (container) {
       if (this.products.length === 0) {
         container.innerHTML = `
@@ -228,21 +314,56 @@ export const ProductListView = {
             <span class="material-symbols-outlined text-4xl text-gray-300 block mb-2">search_off</span>
             <p class="font-display font-bold text-gray-700 text-base">No se encontraron productos coincidentes</p>
             <p class="text-xs text-gray-400 mt-1">Pruebe ajustando el término de búsqueda o seleccionando otra categoría.</p>
-            <button id="btn-reset-filter" class="mt-4 px-3 py-1.5 text-xs font-semibold text-electric-blue bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition">
+            <button id="btn-reset-filter" class="mt-4 px-3 py-1.5 text-xs font-semibold text-electric-blue bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition cursor-pointer">
               Restablecer filtros
             </button>
           </div>
         `;
         document.getElementById('btn-reset-filter')?.addEventListener('click', () => {
+          const searchInput = document.getElementById('product-search-input');
+          const categorySelect = document.getElementById('product-category-filter');
           if (searchInput) searchInput.value = '';
           if (categorySelect) categorySelect.value = '';
-          this.filterProducts();
+          this.searchQuery = '';
+          this.selectedCategory = '';
+          this.refreshTable(1);
         });
       } else {
         const tableComponent = new DataTable({ columns: this.columns, data: this.products, actions: this.actions });
         container.innerHTML = tableComponent.render();
       }
     }
+
+    if (paginationContainer) {
+      paginationContainer.innerHTML = this.renderPagination();
+      this.bindPaginationEvents();
+    }
+  },
+
+  filterProducts() {
+    this.refreshTable(1);
+  },
+
+  bindPaginationEvents() {
+    const paginationContainer = document.getElementById('product-pagination-container');
+    if (!paginationContainer) return;
+
+    paginationContainer.querySelectorAll('.btn-page-nav').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const targetPage = parseInt(btn.dataset.page, 10);
+        if (targetPage && targetPage !== this.currentPage) {
+          this.refreshTable(targetPage);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+    });
+
+    const pageSizeSelect = document.getElementById('product-page-size');
+    pageSizeSelect?.addEventListener('change', (e) => {
+      this.pageSize = parseInt(e.target.value, 10) || 12;
+      this.refreshTable(1);
+    });
   },
 
   showProductDetailModal(prod) {
@@ -306,6 +427,20 @@ export const ProductListView = {
           </div>
         ` : ''}
 
+        ${Array.isArray(prod.features) && prod.features.length > 0 ? `
+          <div class="space-y-1.5">
+            <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Especificaciones Técnicas</h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${prod.features.map(f => `
+                <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg border border-slate-border text-xs">
+                  <span class="font-semibold text-gray-700">${f.feature_name || f.key}</span>
+                  <span class="text-gray-600">${f.feature_value || f.value || '-'}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
         <div class="pt-4 border-t border-slate-border flex justify-between items-center">
           <button type="button" id="btn-close-modal-detail" class="px-4 py-2 text-xs font-bold border border-slate-border text-gray-600 rounded-lg hover:bg-slate-100 transition">
             Cerrar
@@ -328,15 +463,25 @@ export const ProductListView = {
     const categorySelect = document.getElementById('product-category-filter');
     const clearBtn = document.getElementById('product-search-clear');
 
-    searchInput?.addEventListener('input', () => this.filterProducts());
-    categorySelect?.addEventListener('change', () => this.filterProducts());
+    searchInput?.addEventListener('input', () => {
+      this.searchQuery = searchInput.value.trim();
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = setTimeout(() => this.refreshTable(1), 300);
+    });
+    categorySelect?.addEventListener('change', () => {
+      this.selectedCategory = categorySelect.value;
+      this.refreshTable(1);
+    });
     clearBtn?.addEventListener('click', () => {
       if (searchInput) {
         searchInput.value = '';
         searchInput.focus();
       }
-      this.filterProducts();
+      this.searchQuery = '';
+      this.refreshTable(1);
     });
+
+    this.bindPaginationEvents();
 
     // Cerrar modal al dar click fuera
     const detailModal = document.getElementById('modal-product-detail');

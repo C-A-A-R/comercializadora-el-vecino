@@ -3,38 +3,66 @@ import { Toast } from '../../components/ui/Toast.js';
 
 export const DashboardView = {
   async render() {
-    const summaryResponse = await DashboardService.getSummary();
-    
-    // Sanitización y fallback seguro de métricas
-    const stats = (summaryResponse?.data || summaryResponse) || {
-      total_productos: 0,
-      total_views_catalog: 0,
-      stock_critico: 0,
-      clics_whatsapp: 0,
-      satisfaction_index: { percentage: 94, total_reviews: 0, positive_reviews: 0 },
-      traffic_trend: { growth_pct: 18.5, is_positive: true, views_last_7d: 1420 },
-      top_5_featured: [],
-      complaint_alerts: [],
-      whatsapp_top_consulted: []
-    };
+    let stats = null;
+    let loadError = null;
+
+    try {
+      const summaryResponse = await DashboardService.getSummary();
+      stats = summaryResponse?.data || summaryResponse;
+    } catch (err) {
+      console.error('[DashboardView] Error al cargar resumen del backend:', err);
+      loadError = err.message || 'No se pudo conectar con el servidor.';
+    }
+
+    if (!stats) {
+      stats = {
+        total_productos: 0,
+        total_views_catalog: 0,
+        stock_critico: 0,
+        clics_whatsapp: 0,
+        satisfaction_index: { percentage: 0, total_reviews: 0, positive_reviews: 0 },
+        traffic_trend: { growth_pct: 0, is_positive: true, views_last_7d: 0 },
+        top_5_featured: [],
+        complaint_alerts: [],
+        whatsapp_top_consulted: []
+      };
+    }
 
     const top5Items = Array.isArray(stats.top_5_featured) && stats.top_5_featured.length > 0
       ? stats.top_5_featured
       : (Array.isArray(stats.top_viewed) ? stats.top_viewed.slice(0, 5) : []);
-      
-    const whatsappTop = Array.isArray(stats.whatsapp_top_consulted) && stats.whatsapp_top_consulted.length > 0
-      ? stats.whatsapp_top_consulted
-      : [
-          { id: 101, name: 'Nevera Samsung 200L No Frost', brand: 'Samsung', category: 'Refrigeración', consultas_count: 88, porcentaje: 95, tendencia: '🔥 Alta Demanda', badge_color: 'bg-rose-100 text-rose-800 border-rose-200' },
-          { id: 102, name: 'Lavadora LG Smart Motion 13kg', brand: 'LG', category: 'Lavado', consultas_count: 74, porcentaje: 80, tendencia: '⚡ Frecuente', badge_color: 'bg-blue-100 text-electric-blue border-blue-200' },
-          { id: 106, name: 'Smart TV Samsung 55" Crystal UHD', brand: 'Samsung', category: 'Televisores', consultas_count: 61, porcentaje: 66, tendencia: '⚡ Frecuente', badge_color: 'bg-purple-100 text-purple-800 border-purple-200' },
-          { id: 103, name: 'Cocina Mabe 4 Puestos Inox', brand: 'Mabe', category: 'Cocción', consultas_count: 48, porcentaje: 52, tendencia: '💬 Estable', badge_color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-          { id: 104, name: 'Aire Acondicionado Split 12000 BTU', brand: 'Mabe', category: 'Climatización', consultas_count: 36, porcentaje: 39, tendencia: '💬 Estable', badge_color: 'bg-amber-100 text-amber-800 border-amber-200' }
-        ];
 
+    const whatsappTop = Array.isArray(stats.whatsapp_top_consulted) ? stats.whatsapp_top_consulted : [];
     const complaintAlerts = Array.isArray(stats.complaint_alerts) ? stats.complaint_alerts : [];
-    const trend = stats.traffic_trend || { growth_pct: 18.5, views_last_7d: 1420 };
-    const satisfaction = stats.satisfaction_index || { percentage: 94, positive_reviews: 81 };
+    const trend = stats.traffic_trend || { growth_pct: 0, views_last_7d: 0, views_prev_7d: 0 };
+    const satisfaction = stats.satisfaction_index || { percentage: 0, total_reviews: 0, positive_reviews: 0 };
+
+    const growthPct = Number(trend.growth_pct) || 0;
+    const trendColor = growthPct > 0 ? 'text-emerald-600' : (growthPct < 0 ? 'text-rose-600' : 'text-gray-500');
+    const trendBg = growthPct > 0 ? 'bg-emerald-50 text-emerald-600' : (growthPct < 0 ? 'bg-rose-50 text-rose-600' : 'bg-gray-100 text-gray-500');
+    const trendIcon = growthPct > 0 ? 'trending_up' : (growthPct < 0 ? 'trending_down' : 'trending_flat');
+    const trendText = growthPct > 0 ? `+${growthPct}%` : `${growthPct}%`;
+
+    const totalRevs = Number(satisfaction.total_reviews) || 0;
+    const satPct = Number(satisfaction.percentage) || 0;
+    let satLabel = 'Sin reseñas';
+    let satBadgeClass = 'bg-gray-100 text-gray-600';
+    let satValueClass = 'text-gray-500';
+    if (totalRevs > 0) {
+      if (satPct >= 70) {
+        satLabel = 'Positivo';
+        satBadgeClass = 'bg-emerald-100 text-emerald-800';
+        satValueClass = 'text-emerald-600';
+      } else if (satPct >= 40) {
+        satLabel = 'Moderado';
+        satBadgeClass = 'bg-amber-100 text-amber-800';
+        satValueClass = 'text-amber-600';
+      } else {
+        satLabel = 'Insatisfacción';
+        satBadgeClass = 'bg-rose-100 text-rose-800';
+        satValueClass = 'text-rose-600';
+      }
+    }
 
     return `
       <div class="space-y-6">
@@ -85,14 +113,14 @@ export const DashboardView = {
             <div>
               <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Tendencia de Tráfico</p>
               <div class="flex items-baseline gap-1.5 mt-1">
-                <p class="text-2xl font-bold text-emerald-600">+${trend.growth_pct}%</p>
-                <span class="text-xs font-semibold text-emerald-600 flex items-center">
-                  <span class="material-symbols-outlined text-sm">trending_up</span>
+                <p class="text-2xl font-bold ${trendColor}">${trendText}</p>
+                <span class="text-xs font-semibold ${trendColor} flex items-center">
+                  <span class="material-symbols-outlined text-sm">${trendIcon}</span>
                 </span>
               </div>
-              <p class="text-[11px] text-gray-500 mt-0.5">${trend.views_last_7d ?? 0} vistas últimos 7 días</p>
+              <p class="text-[11px] text-gray-500 mt-0.5">${trend.views_last_7d ?? 0} vistas últimos 7d (prev: ${trend.views_prev_7d ?? 0})</p>
             </div>
-            <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+            <div class="p-3 ${trendBg} rounded-xl">
               <span class="material-symbols-outlined text-2xl">monitoring</span>
             </div>
           </div>
@@ -101,10 +129,10 @@ export const DashboardView = {
             <div>
               <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Índice Satisfacción</p>
               <div class="flex items-baseline gap-2 mt-1">
-                <p class="text-2xl font-bold text-emerald-600">${satisfaction.percentage}%</p>
-                <span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">Positivo</span>
+                <p class="text-2xl font-bold ${satValueClass}">${totalRevs > 0 ? `${satPct}%` : 'N/A'}</p>
+                <span class="text-[11px] font-bold px-1.5 py-0.5 rounded ${satBadgeClass}">${satLabel}</span>
               </div>
-              <p class="text-[11px] text-gray-400 mt-0.5">${satisfaction.positive_reviews ?? 0} reseñas favorables</p>
+              <p class="text-[11px] text-gray-400 mt-0.5">${satisfaction.positive_reviews ?? 0} de ${totalRevs} reseñas favorables</p>
             </div>
             <div class="p-3 bg-amber-50 text-amber-600 rounded-xl">
               <span class="material-symbols-outlined text-2xl">sentiment_very_satisfied</span>
@@ -144,7 +172,11 @@ export const DashboardView = {
           </div>
           <!-- Barras de Progreso Comparativas -->
           <div class="space-y-4 pt-1">
-            ${whatsappTop.map((item, index) => {
+            ${loadError ? `
+              <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                Error cargando métricas del backend: ${loadError}
+              </div>
+            ` : (whatsappTop.length > 0 ? whatsappTop.map((item, index) => {
               const rankColor = index === 0 
                 ? 'bg-amber-500 text-white' 
                 : (index === 1 ? 'bg-slate-400 text-white' : (index === 2 ? 'bg-amber-700 text-white' : 'bg-slate-200 text-gray-700'));
@@ -180,7 +212,9 @@ export const DashboardView = {
                   </div>
                 </div>
               `;
-            }).join('')}
+            }).join('') : `
+              <p class="text-sm text-gray-500 py-6 text-center">No hay consultas registradas en el backend todavía.</p>
+            `)}
           </div>
         </div>
 
@@ -216,7 +250,7 @@ export const DashboardView = {
                     <div class="text-right flex items-center gap-2">
                       <span class="inline-flex items-center gap-1 text-xs font-bold text-electric-blue bg-blue-50 px-2 py-1 rounded-md border border-blue-100" title="Vistas">
                         <span class="material-symbols-outlined text-xs">visibility</span>
-                        ${item.views || 250}
+                        ${item.views ?? 0}
                       </span>
                     </div>
                   </div>
@@ -257,7 +291,7 @@ export const DashboardView = {
                         <p class="text-sm font-bold text-deep-obsidian">${alert.name}</p>
                       </div>
                       <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-100 text-red-800 border border-red-200">
-                        ${alert.negative_reviews_count || 1} reclamo
+                        ${alert.negative_reviews_count ?? 0} ${alert.negative_reviews_count === 1 ? 'reclamo' : 'reclamos'}
                       </span>
                     </div>
                     <div class="bg-slate-surface p-2.5 rounded-lg border border-slate-border text-xs text-gray-600 italic">

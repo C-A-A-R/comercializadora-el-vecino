@@ -1890,20 +1890,87 @@ input, select, textarea {
 
 .category-card-img-wrap {
   position: relative;
-  height: 200px;
-  background: var(--slate-surface);
+  height: 210px;
+  width: 100%;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.category-card-img-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(15, 23, 42, 0.35) 0%,
+    rgba(15, 23, 42, 0) 55%
+  );
+  pointer-events: none;
 }
 
 .category-card-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.4s ease;
+  object-position: center;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Si tus imágenes son PNG transparentes (ej. equipos o cajas) y prefieres verlas completas sin recortar */
+.category-card-img--contain {
+  object-fit: contain;
+  padding: 14px;
 }
 
 .category-card:hover .category-card-img {
   transform: scale(1.05);
+}
+
+.category-card:hover .category-card-img--contain {
+  transform: scale(1.03);
+}
+
+.category-count-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+}
+
+.category-card-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  color: var(--text-muted, #64748b);
+}
+
+.category-card-placeholder .material-symbols-outlined {
+  font-size: 48px;
+  color: var(--electric-blue, #2563eb);
+  opacity: 0.75;
+}
+
+.category-card-placeholder span:last-child {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .category-card-body {
@@ -1919,6 +1986,43 @@ input, select, textarea {
   font-weight: var(--fw-bold);
   color: var(--deep-obsidian);
   margin: 0;
+}
+
+.category-card-img-wrap {
+  position: relative;
+  height: 260px; /* Más altura para darle presencia a la imagen */
+  width: 100%;
+  background: #f1f5f9;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--slate-border);
+}
+
+.category-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%; /* Evita cortar tanto la parte superior */
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.category-card:hover .category-card-img {
+  transform: scale(1.04);
+}
+
+/* Limita la descripción para que la imagen destaque y las tarjetas mantengan buen ritmo */
+.category-card-desc {
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--space-lg);
+  flex: 1;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* ==========================================================================

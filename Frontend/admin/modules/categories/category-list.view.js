@@ -2,11 +2,34 @@ import { CategoryService } from '../../services/category.service.js';
 import { ProductService } from '../../services/product.service.js';
 import { Toast } from '../../components/ui/Toast.js';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
+import { Pagination } from '../../components/ui/Pagination.js';
 
 export const CategoryListView = {
   allCategories: [],
   categories: [],
   products: [],
+  totalProductsCount: 0,
+  deletedSubCategoryIds: [],
+  currentPage: 1,
+  pageSize: 12,
+  totalItems: 0,
+  totalPages: 1,
+  searchQuery: '',
+  searchDebounceTimer: null,
+
+  async fetchCategoriesPage(page = 1) {
+    this.currentPage = page;
+    const categoriesData = await CategoryService.listCategories({
+      page: this.currentPage,
+      page_size: this.pageSize,
+      search: this.searchQuery || undefined
+    });
+    this.allCategories = categoriesData.results || [];
+    this.categories = [...this.allCategories];
+    this.totalItems = categoriesData.total_items ?? this.categories.length;
+    this.totalPages = categoriesData.total_pages ?? 1;
+    this.currentPage = categoriesData.current_page ?? page;
+  },
 
   // Helper para leer archivo como Base64
   readFileAsBase64(file) {
@@ -18,11 +41,12 @@ export const CategoryListView = {
     });
   },
 
-  // Helper para renderizar una fila de tag dinámico
-  renderTagRow(value = '') {
+  // Helper para renderizar una fila de subcategoría dinámica
+  renderTagRow(value = '', subId = '') {
+    const safeVal = String(value ?? '').replace(/"/g, '&quot;');
     return `
-      <div class="tag-row flex gap-2 items-center">
-        <input type="text" class="tag-value flex-1 px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none" placeholder="Ej: No Frost, Side by Side, Inverter" value="${value}">
+      <div class="tag-row flex gap-2 items-center" data-subcat-id="${subId || ''}">
+        <input type="text" class="tag-value flex-1 px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none" placeholder="Ej: No Frost, Side by Side, Inverter" value="${safeVal}">
         <button type="button" class="btn-remove-tag p-2 text-red-500 hover:bg-red-50 rounded-lg transition" title="Eliminar">
           <span class="material-symbols-outlined text-base">delete</span>
         </button>
@@ -31,24 +55,28 @@ export const CategoryListView = {
   },
 
   async render() {
+    this.currentPage = 1;
+    this.searchQuery = '';
     try {
-      const [categoriesData, productsData] = await Promise.all([
-        CategoryService.listCategories(),
-        ProductService.list()
+      const [, productsData] = await Promise.all([
+        this.fetchCategoriesPage(1),
+        ProductService.list({ page_size: 1 })
       ]);
-      this.allCategories = categoriesData.results || [];
-      this.categories = [...this.allCategories];
       this.products = productsData.results || [];
+      this.totalProductsCount = productsData?.total_items ?? productsData?.count ?? this.products.length;
     } catch (err) {
       console.error('[CategoryListView] Error al cargar datos:', err);
       this.allCategories = [];
       this.categories = [];
       this.products = [];
+      this.totalProductsCount = 0;
+      this.totalItems = 0;
+      this.totalPages = 1;
     }
 
-    const totalCategories = this.allCategories.length;
+    const totalCategories = this.totalItems || this.allCategories.length;
     const activeCategories = this.allCategories.filter(c => c.is_active).length;
-    const totalClassifiedProducts = this.products.length;
+    const totalClassifiedProducts = this.totalProductsCount || this.allCategories.reduce((acc, c) => acc + (c.products_count || 0), 0);
     const distribution = this.calculateCategoryDistribution();
 
     return `
@@ -176,6 +204,16 @@ export const CategoryListView = {
             </table>
           </div>
         </div>
+
+        <div id="cat-pagination-container">
+          ${Pagination.render({
+            currentPage: this.currentPage,
+            totalPages: this.totalPages,
+            totalItems: this.totalItems,
+            pageSize: this.pageSize,
+            itemLabel: 'categorías'
+          })}
+        </div>
       </div>
 
       <!-- Modal de Creación / Edición de Categoría -->
@@ -265,29 +303,23 @@ export const CategoryListView = {
     if (this.allCategories.length === 0) {
       return [{ name: 'Sin categorías', percentage: 100, colorClass: 'bg-gray-300' }];
     }
-    const counts = this.allCategories.map(cat => {
-      const count = this.products.filter(p => {
-        const pCatId = p.category_id || p.category?.id;
-        const pCatName = (p.category?.name || p.category_name || '').toLowerCase();
-        return pCatId === cat.id || pCatName === cat.name.toLowerCase();
-      }).length;
-      return { name: cat.name, count };
-    });
+    const counts = this.allCategories.map(cat => ({
+      name: cat.name,
+      count: this.getProductsCountForCategory(cat)
+    }));
     const total = counts.reduce((acc, c) => acc + c.count, 0) || 1;
     return counts.map((c, idx) => ({
       name: c.name,
-      percentage: Math.max(5, Math.round((c.count / total) * 100)),
+      percentage: Math.max(0, Math.round((c.count / total) * 100)),
       colorClass: colorClasses[idx % colorClasses.length]
     }));
   },
 
   getProductsCountForCategory(cat) {
-    if (!this.products || this.products.length === 0) return 0;
-    return this.products.filter(p => {
-      const pCatId = p.category_id || p.category?.id;
-      const pCatName = (p.category?.name || p.category_name || '').toLowerCase();
-      return pCatId === cat.id || pCatName === cat.name.toLowerCase();
-    }).length;
+    if (cat && cat.products_count !== undefined && cat.products_count !== null) {
+      return Number(cat.products_count) || 0;
+    }
+    return 0;
   },
 
   renderTableRows(categories) {
@@ -302,14 +334,26 @@ export const CategoryListView = {
     }
     return categories.map(cat => {
       const tags = cat.tags || [];
+      const maxTags = 3;
+      const visibleTags = tags.slice(0, maxTags);
+      const remainingCount = tags.length - visibleTags.length;
       const prodCount = this.getProductsCountForCategory(cat);
-      const tagsHtml = tags.length > 0
-        ? tags.map(tag => `
-            <span class="px-2 py-0.5 rounded-md bg-slate-surface border border-slate-border text-gray-700 text-[11px] font-medium">
-              ${tag}
-            </span>
-          `).join('')
+
+      const tagsHtml = visibleTags.length > 0
+        ? `
+            ${visibleTags.map(tag => `
+              <span class="px-2 py-0.5 rounded-md bg-slate-surface border border-slate-border text-gray-700 text-[11px] font-medium">
+                ${tag}
+              </span>
+            `).join('')}
+            ${remainingCount > 0 ? `
+              <span class="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-[11px] font-semibold" title="${tags.slice(maxTags).join(', ')}">
+                +${remainingCount} más
+              </span>
+            ` : ''}
+          `
         : '<span class="text-xs text-gray-400">Sin tags configurados</span>';
+
       return `
         <tr class="hover:bg-slate-surface/40 transition">
           <td class="px-5 py-4">
@@ -327,7 +371,7 @@ export const CategoryListView = {
           </td>
           <td class="px-5 py-4 whitespace-nowrap">
             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-electric-blue border border-blue-100">
-              ${prodCount} ${prodCount === 1 ? 'modelo' : 'modelos'}
+              ${prodCount} ${prodCount === 1 ? 'producto' : 'productos'}
             </span>
           </td>
           <td class="px-5 py-4">
@@ -377,28 +421,59 @@ export const CategoryListView = {
     }).join('');
   },
 
-  filterCategories() {
-    const searchInput = document.getElementById('cat-search-input');
+  async refreshCategoriesTable(page = this.currentPage) {
     const clearBtn = document.getElementById('cat-search-clear');
     const tableBody = document.getElementById('cat-table-body');
     const countBadge = document.getElementById('cat-count-badge');
-    const query = (searchInput?.value || '').toLowerCase().trim();
+    const paginationContainer = document.getElementById('cat-pagination-container');
+
     if (clearBtn) {
-      clearBtn.classList.toggle('hidden', query.length === 0);
+      clearBtn.classList.toggle('hidden', !this.searchQuery);
     }
-    this.categories = this.allCategories.filter(cat => {
-      const name = (cat.name || '').toLowerCase();
-      const slug = (cat.slug || '').toLowerCase();
-      const desc = (cat.description || '').toLowerCase();
-      const tagsMatch = (cat.tags || []).some(t => t.toLowerCase().includes(query));
-      return !query || name.includes(query) || slug.includes(query) || desc.includes(query) || tagsMatch;
-    });
+
+    try {
+      await this.fetchCategoriesPage(page);
+    } catch (err) {
+      console.error('[CategoryListView] Error cargando página:', err);
+      Toast.show('Error al cargar categorías del servidor', 'error');
+      return;
+    }
+
     if (countBadge) {
-      countBadge.textContent = `${this.categories.length} ${this.categories.length === 1 ? 'categoría' : 'categorías'}`;
+      countBadge.textContent = `${this.totalItems} ${this.totalItems === 1 ? 'categoría' : 'categorías'}`;
     }
     if (tableBody) {
       tableBody.innerHTML = this.renderTableRows(this.categories);
     }
+    if (paginationContainer) {
+      paginationContainer.innerHTML = Pagination.render({
+        currentPage: this.currentPage,
+        totalPages: this.totalPages,
+        totalItems: this.totalItems,
+        pageSize: this.pageSize,
+        itemLabel: 'categorías'
+      });
+      this.bindPaginationEvents();
+    }
+  },
+
+  filterCategories() {
+    this.refreshCategoriesTable(1);
+  },
+
+  bindPaginationEvents() {
+    const paginationContainer = document.getElementById('cat-pagination-container');
+    Pagination.bind(paginationContainer, {
+      currentPage: this.currentPage,
+      onPageChange: (targetPage) => {
+        this.refreshCategoriesTable(targetPage);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+      onPageSizeChange: (nextSize) => {
+        this.pageSize = nextSize;
+        this.refreshCategoriesTable(1);
+      }
+    });
   },
 
   bindEvents() {
@@ -416,7 +491,12 @@ export const CategoryListView = {
     const btnRemoveCatImage = document.getElementById('btn-remove-cat-image');
 
     // 1. Buscador
-    searchInput?.addEventListener('input', () => this.filterCategories());
+    searchInput?.addEventListener('input', () => {
+      this.searchQuery = searchInput.value.trim();
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = setTimeout(() => this.refreshCategoriesTable(1), 300);
+    });
+    this.bindPaginationEvents();
     clearBtn?.addEventListener('click', () => {
       if (searchInput) {
         searchInput.value = '';
@@ -440,6 +520,7 @@ export const CategoryListView = {
         if (btnRemoveCatImage) btnRemoveCatImage.classList.add('hidden');
         
         // Limpiar tags dinámicos
+        this.deletedSubCategoryIds = [];
         if (tagsContainer) tagsContainer.innerHTML = '';
         
         modalCat.showModal();
@@ -463,7 +544,12 @@ export const CategoryListView = {
       tagsContainer.addEventListener('click', (e) => {
         const btnRemove = e.target.closest('.btn-remove-tag');
         if (btnRemove) {
-          btnRemove.closest('.tag-row').remove();
+          const row = btnRemove.closest('.tag-row');
+          const subId = row?.dataset?.subcatId;
+          if (subId) {
+            this.deletedSubCategoryIds.push(parseInt(subId, 10));
+          }
+          row?.remove();
         }
       });
     }
@@ -499,12 +585,13 @@ export const CategoryListView = {
         const desc = document.getElementById('cat-desc').value.trim();
         const isActive = document.getElementById('cat-active').checked;
 
-        // Recolectar tags dinámicos
-        const tags = [];
+        // Recolectar subcategorías dinámicas
+        const sub_categories = [];
         document.querySelectorAll('.tag-row').forEach(row => {
           const value = row.querySelector('.tag-value').value.trim();
+          const subId = row.dataset.subcatId ? parseInt(row.dataset.subcatId, 10) : null;
           if (value) {
-            tags.push(value);
+            sub_categories.push({ id: subId, sub_category_name: value });
           }
         });
 
@@ -512,7 +599,8 @@ export const CategoryListView = {
           name,
           category_name: name,
           description: desc,
-          tags: tags,
+          sub_categories,
+          deleted_sub_category_ids: this.deletedSubCategoryIds,
           is_active: isActive
         };
 
@@ -593,12 +681,15 @@ export const CategoryListView = {
             if (btnRemoveCatImage) btnRemoveCatImage.classList.add('hidden');
           }
           
-          // Cargar tags dinámicos
+          // Cargar subcategorías dinámicas
+          this.deletedSubCategoryIds = [];
           if (tagsContainer) {
             tagsContainer.innerHTML = '';
-            const tags = cat.tags || [];
-            tags.forEach(tag => {
-              tagsContainer.insertAdjacentHTML('beforeend', this.renderTagRow(tag));
+            const subs = Array.isArray(cat.sub_categories) && cat.sub_categories.length > 0
+              ? cat.sub_categories
+              : (cat.tags || []).map(t => ({ id: '', sub_category_name: t }));
+            subs.forEach(sub => {
+              tagsContainer.insertAdjacentHTML('beforeend', this.renderTagRow(sub.sub_category_name || sub, sub.id || ''));
             });
           }
           

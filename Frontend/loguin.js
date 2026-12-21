@@ -9,8 +9,6 @@ function initLogin() {
   const roleButtons = document.querySelectorAll('.login-role-btn');
   const btnTogglePassword = document.getElementById('btnTogglePassword');
   const passwordIcon = document.getElementById('passwordToggleIcon');
-  const btnDemoAdmin = document.getElementById('btnDemoAdmin');
-  const btnDemoCliente = document.getElementById('btnDemoCliente');
   const submitBtn = document.getElementById('btnLoginSubmit');
   const sessionStatusBox = document.getElementById('sessionStatusBox');
 
@@ -52,18 +50,6 @@ function initLogin() {
       roleButtons.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       selectedRole = btn.dataset.role;
-
-      if (selectedRole === 'admin') {
-        if (!emailInput.value || emailInput.value === 'cliente@elvecino.com') {
-          emailInput.value = 'admin';
-          passwordInput.value = 'admin';
-        }
-      } else {
-        if (!emailInput.value || emailInput.value === 'admin' || emailInput.value === 'admin@elvecino.com') {
-          emailInput.value = 'cliente@elvecino.com';
-          passwordInput.value = 'cliente123456';
-        }
-      }
     });
   });
 
@@ -73,28 +59,6 @@ function initLogin() {
       const isPassword = passwordInput.type === 'password';
       passwordInput.type = isPassword ? 'text' : 'password';
       passwordIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
-    });
-  }
-
-  // Fast Demo Login Admin (Django Backend User)
-  if (btnDemoAdmin) {
-    btnDemoAdmin.addEventListener('click', () => {
-      emailInput.value = 'admin';
-      passwordInput.value = 'admin';
-      roleButtons.forEach(b => b.classList.toggle('active', b.dataset.role === 'admin'));
-      selectedRole = 'admin';
-      performLogin('admin', 'admin');
-    });
-  }
-
-  // Fast Demo Login Cliente
-  if (btnDemoCliente) {
-    btnDemoCliente.addEventListener('click', () => {
-      emailInput.value = 'cliente@elvecino.com';
-      passwordInput.value = 'cliente123456';
-      roleButtons.forEach(b => b.classList.toggle('active', b.dataset.role === 'cliente'));
-      selectedRole = 'cliente';
-      performLogin('cliente@elvecino.com', 'cliente123456');
     });
   }
 
@@ -140,7 +104,12 @@ function initLogin() {
       const urlParams = new URLSearchParams(window.location.search);
       const redirect = urlParams.get('redirect');
 
-      const isStaffOrAdmin = result.user.role === 'admin' || result.user.role === 'ADMIN' || Boolean(result.user.is_staff) || Boolean(result.user.is_superuser);
+      const isStaffOrAdmin =
+        result.user.role === 'admin' ||
+        result.user.role === 'ADMIN' ||
+        result.user.role === 'super_admin' ||
+        Boolean(result.user.is_staff) ||
+        Boolean(result.user.is_superuser);
 
       let targetUrl = './index.html';
       if (redirect === 'admin' || isStaffOrAdmin) {

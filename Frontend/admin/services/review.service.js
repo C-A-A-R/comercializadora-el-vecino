@@ -1,135 +1,59 @@
 import { api } from '../../js/api.js';
-import { CONFIG } from '../../js/config.module.js';
-import { REVIEWS_MOCK } from './mocks/reviews.mock.js';
-
-let localReviews = [...REVIEWS_MOCK];
 
 export const ReviewService = {
-  async list() {
-    if (CONFIG.USE_MOCKS) {
-      return { results: [...localReviews] };
-    }
-    try {
-      return await api.get('/reviews/');
-    } catch (e) {
-      console.warn('[ReviewService] API no disponible, usando mocks:', e);
-      return { results: [...localReviews] };
-    }
+  async list(filters = {}) {
+    const queryParams = new URLSearchParams();
+    if (filters.page) queryParams.set('page', String(filters.page));
+    if (filters.page_size) queryParams.set('page_size', String(filters.page_size));
+    if (filters.search) queryParams.set('search', filters.search);
+    if (filters.product) queryParams.set('product', String(filters.product));
+    if (filters.sentiment_label) queryParams.set('sentiment_label', filters.sentiment_label);
+
+    const queryString = queryParams.toString();
+    const endpoint = queryString ? `/product-reviews/?${queryString}` : '/product-reviews/';
+    const response = await api.get(endpoint);
+
+    const results = response?.results || (Array.isArray(response) ? response : []);
+    const totalItems = response?.total_items ?? response?.count ?? results.length;
+    const pageSize = response?.page_size ?? filters.page_size ?? 12;
+    const totalPages = response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize));
+    const currentPage = response?.current_page ?? filters.page ?? 1;
+
+    return {
+      count: totalItems,
+      total_items: totalItems,
+      total_pages: totalPages,
+      current_page: currentPage,
+      page_size: pageSize,
+      next: response?.next || null,
+      previous: response?.previous || null,
+      results
+    };
   },
 
   async toggleVisibility(id, isVisible) {
     const status = isVisible ? 'approved' : 'hidden';
-    if (CONFIG.USE_MOCKS) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].is_visible = isVisible;
-        localReviews[idx].status = status;
-        return localReviews[idx];
-      }
-      return null;
-    }
-    try {
-      return await api.patch(`/reviews/${id}/`, { is_visible: isVisible, status });
-    } catch (e) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].is_visible = isVisible;
-        localReviews[idx].status = status;
-        return localReviews[idx];
-      }
-      return null;
-    }
+    return await api.patch(`/product-reviews/${id}/`, { is_visible: isVisible, status });
   },
 
   async toggleComplaint(id, isComplaint) {
-    if (CONFIG.USE_MOCKS) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].is_complaint = isComplaint;
-        // Si se marca como reclamo, pasa automáticamente a no ser visualizado
-        if (isComplaint) {
-          localReviews[idx].is_visible = false;
-          localReviews[idx].status = 'hidden';
-        }
-        return localReviews[idx];
-      }
-      return null;
+    const payload = { is_complaint: isComplaint };
+    if (isComplaint) {
+      payload.is_visible = false;
+      payload.status = 'hidden';
     }
-    try {
-      const payload = { is_complaint: isComplaint };
-      if (isComplaint) {
-        payload.is_visible = false;
-        payload.status = 'hidden';
-      }
-      return await api.patch(`/reviews/${id}/`, payload);
-    } catch (e) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].is_complaint = isComplaint;
-        if (isComplaint) {
-          localReviews[idx].is_visible = false;
-          localReviews[idx].status = 'hidden';
-        }
-        return localReviews[idx];
-      }
-      return null;
-    }
+    return await api.patch(`/product-reviews/${id}/`, payload);
   },
 
   async toggleFeatured(id, isFeatured) {
-    if (CONFIG.USE_MOCKS) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].is_featured = isFeatured;
-        return localReviews[idx];
-      }
-      return null;
-    }
-    try {
-      return await api.patch(`/reviews/${id}/`, { is_featured: isFeatured });
-    } catch (e) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].is_featured = isFeatured;
-        return localReviews[idx];
-      }
-      return null;
-    }
+    return await api.patch(`/product-reviews/${id}/`, { is_featured: isFeatured });
   },
 
   async updateStatus(id, status) {
-    if (CONFIG.USE_MOCKS) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].status = status;
-        localReviews[idx].is_visible = status === 'approved';
-        return localReviews[idx];
-      }
-      return null;
-    }
-    try {
-      return await api.patch(`/reviews/${id}/`, { status });
-    } catch (e) {
-      const idx = localReviews.findIndex(r => r.id == id);
-      if (idx !== -1) {
-        localReviews[idx].status = status;
-        localReviews[idx].is_visible = status === 'approved';
-        return localReviews[idx];
-      }
-      return null;
-    }
+    return await api.patch(`/product-reviews/${id}/`, { status });
   },
 
   async delete(id) {
-    if (CONFIG.USE_MOCKS) {
-      localReviews = localReviews.filter(r => r.id != id);
-      return { success: true };
-    }
-    try {
-      return await api.delete(`/reviews/${id}/`);
-    } catch (e) {
-      localReviews = localReviews.filter(r => r.id != id);
-      return { success: true };
-    }
+    return await api.delete(`/product-reviews/${id}/`);
   }
 };

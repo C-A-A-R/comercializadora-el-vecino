@@ -43,7 +43,13 @@ export const AuthGuard = {
     }
 
     const user = this.getUser();
-    const isAdmin = user && (user.role === 'admin' || user.role === 'ADMIN' || Boolean(user.is_staff) || Boolean(user.is_superuser));
+    const isAdmin = user && (
+      user.role === 'admin' ||
+      user.role === 'ADMIN' ||
+      user.role === 'super_admin' ||
+      Boolean(user.is_staff) ||
+      Boolean(user.is_superuser)
+    );
 
     if (requiredRole === 'admin' || requiredRole === ROLES.ADMIN) {
       if (!isAdmin) {

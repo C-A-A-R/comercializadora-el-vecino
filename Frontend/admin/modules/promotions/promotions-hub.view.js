@@ -2,6 +2,7 @@ import { ComboService } from '../../services/combo.service.js';
 import { PromotionService } from '../../services/promotion.service.js';
 import { Toast } from '../../components/ui/Toast.js';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
+import { Pagination } from '../../components/ui/Pagination.js';
 
 export const PromotionsHubView = {
   activeMainTab: 'combos', // 'combos' | 'promotions'
@@ -10,38 +11,84 @@ export const PromotionsHubView = {
   allCombos: [],
   combos: [],
   comboTab: 'all',
+  comboPage: 1,
+  comboPageSize: 12,
+  comboTotalItems: 0,
+  comboTotalPages: 1,
+  comboSearchQuery: '',
+  comboDebounceTimer: null,
 
   // Datos de Promociones
   allPromotions: [],
   promotions: [],
   promoFilter: '',
+  promoPage: 1,
+  promoPageSize: 12,
+  promoTotalItems: 0,
+  promoTotalPages: 1,
+  promoSearchQuery: '',
+  promoStatusFilter: '',
+  promoDebounceTimer: null,
   selectedDaysToRenew: 30,
+
+  async fetchCombosPage(page = 1) {
+    this.comboPage = page;
+    const combosData = await ComboService.list({
+      page: this.comboPage,
+      page_size: this.comboPageSize,
+      search: this.comboSearchQuery || undefined,
+      tab: this.comboTab !== 'all' ? this.comboTab : undefined
+    });
+    this.allCombos = combosData.results || [];
+    this.combos = [...this.allCombos];
+    this.comboTotalItems = combosData.total_items ?? this.combos.length;
+    this.comboTotalPages = combosData.total_pages ?? 1;
+    this.comboPage = combosData.current_page ?? page;
+  },
+
+  async fetchPromosPage(page = 1) {
+    this.promoPage = page;
+    const promosData = await PromotionService.list({
+      page: this.promoPage,
+      page_size: this.promoPageSize,
+      search: this.promoSearchQuery || undefined,
+      status: this.promoStatusFilter || undefined
+    });
+    this.allPromotions = promosData.results || [];
+    this.promotions = [...this.allPromotions];
+    this.promoTotalItems = promosData.total_items ?? this.promotions.length;
+    this.promoTotalPages = promosData.total_pages ?? 1;
+    this.promoPage = promosData.current_page ?? page;
+  },
 
   async render(initialTab = null) {
     if (initialTab) {
       this.activeMainTab = initialTab === 'promotions' ? 'promotions' : 'combos';
     }
-    try {
-      const [combosData, promosData] = await Promise.all([
-        ComboService.list(),
-        PromotionService.list()
-      ]);
-      this.allCombos = combosData.results || [];
-      this.combos = [...this.allCombos];
+    this.comboPage = 1;
+    this.promoPage = 1;
+    this.comboSearchQuery = '';
+    this.promoSearchQuery = '';
+    this.promoStatusFilter = '';
 
-      this.allPromotions = promosData.results || [];
-      this.promotions = [...this.allPromotions];
+    try {
+      await Promise.all([
+        this.fetchCombosPage(1),
+        this.fetchPromosPage(1)
+      ]);
     } catch (err) {
       console.error('[PromotionsHubView] Error al cargar datos:', err);
       this.allCombos = [];
       this.combos = [];
       this.allPromotions = [];
       this.promotions = [];
+      this.comboTotalItems = 0;
+      this.promoTotalItems = 0;
     }
 
-    const totalCombos = this.allCombos.length;
+    const totalCombos = this.comboTotalItems || this.allCombos.length;
     const activeCombos = this.allCombos.filter(c => c.is_active).length;
-    const totalPromos = this.allPromotions.length;
+    const totalPromos = this.promoTotalItems || this.allPromotions.length;
     const activePromos = this.allPromotions.filter(p => p.is_active).length;
     const totalOffers = totalCombos + totalPromos;
 
@@ -178,6 +225,16 @@ export const PromotionsHubView = {
               </table>
             </div>
           </div>
+
+          <div id="hub-combos-pagination-container">
+            ${Pagination.render({
+              currentPage: this.comboPage,
+              totalPages: this.comboTotalPages,
+              totalItems: this.comboTotalItems,
+              pageSize: this.comboPageSize,
+              itemLabel: 'combos'
+            })}
+          </div>
         </div>
 
         <!-- CONTENIDO TAB 2: PROMOCIONES DE PRODUCTOS -->
@@ -221,6 +278,16 @@ export const PromotionsHubView = {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <div id="hub-promos-pagination-container">
+            ${Pagination.render({
+              currentPage: this.promoPage,
+              totalPages: this.promoTotalPages,
+              totalItems: this.promoTotalItems,
+              pageSize: this.promoPageSize,
+              itemLabel: 'promociones'
+            })}
           </div>
         </div>
       </div>
@@ -650,60 +717,94 @@ export const PromotionsHubView = {
     }).join('');
   },
 
-  filterCombos() {
-    const search = document.getElementById('hub-combo-search')?.value.toLowerCase().trim() || '';
+  async refreshCombos(page = this.comboPage) {
     const tableBody = document.getElementById('hub-combos-table-body');
     const countLabel = document.getElementById('hub-combos-count');
+    const paginationContainer = document.getElementById('hub-combos-pagination-container');
 
-    this.combos = this.allCombos.filter(combo => {
-      let matchesTab = true;
-      if (this.comboTab === 'active') matchesTab = Boolean(combo.is_active);
-      if (this.comboTab === 'paused') matchesTab = !combo.is_active;
+    try {
+      await this.fetchCombosPage(page);
+    } catch (err) {
+      console.error('[PromotionsHubView] Error cargando combos:', err);
+      Toast.show('Error al cargar combos del servidor', 'error');
+      return;
+    }
 
-      const name = (combo.name || '').toLowerCase();
-      const sku = (combo.sku || '').toLowerCase();
-      const desc = (combo.description || '').toLowerCase();
-      const itemsMatch = (combo.items || []).some(i => {
-        const pName = (i.product?.name || '').toLowerCase();
-        const pSku = (i.product?.sku || '').toLowerCase();
-        return pName.includes(search) || pSku.includes(search);
-      });
-
-      const matchesQuery = !search || name.includes(search) || sku.includes(search) || desc.includes(search) || itemsMatch;
-      return matchesTab && matchesQuery;
-    });
-
-    if (countLabel) countLabel.textContent = `Mostrando ${this.combos.length} combos`;
+    if (countLabel) countLabel.textContent = `Mostrando ${this.combos.length} de ${this.comboTotalItems} combos`;
     if (tableBody) tableBody.innerHTML = this.renderCombosRows(this.combos);
+    if (paginationContainer) {
+      paginationContainer.innerHTML = Pagination.render({
+        currentPage: this.comboPage,
+        totalPages: this.comboTotalPages,
+        totalItems: this.comboTotalItems,
+        pageSize: this.comboPageSize,
+        itemLabel: 'combos'
+      });
+      this.bindCombosPagination();
+    }
+  },
+
+  async refreshPromos(page = this.promoPage) {
+    const tableBody = document.getElementById('hub-promos-table-body');
+    const paginationContainer = document.getElementById('hub-promos-pagination-container');
+
+    try {
+      await this.fetchPromosPage(page);
+    } catch (err) {
+      console.error('[PromotionsHubView] Error cargando promociones:', err);
+      Toast.show('Error al cargar promociones del servidor', 'error');
+      return;
+    }
+
+    if (tableBody) tableBody.innerHTML = this.renderPromosRows(this.promotions);
+    if (paginationContainer) {
+      paginationContainer.innerHTML = Pagination.render({
+        currentPage: this.promoPage,
+        totalPages: this.promoTotalPages,
+        totalItems: this.promoTotalItems,
+        pageSize: this.promoPageSize,
+        itemLabel: 'promociones'
+      });
+      this.bindPromosPagination();
+    }
+  },
+
+  bindCombosPagination() {
+    const container = document.getElementById('hub-combos-pagination-container');
+    Pagination.bind(container, {
+      currentPage: this.comboPage,
+      onPageChange: (targetPage) => {
+        this.refreshCombos(targetPage);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+      onPageSizeChange: (nextSize) => {
+        this.comboPageSize = nextSize;
+        this.refreshCombos(1);
+      }
+    });
+  },
+
+  bindPromosPagination() {
+    const container = document.getElementById('hub-promos-pagination-container');
+    Pagination.bind(container, {
+      currentPage: this.promoPage,
+      onPageChange: (targetPage) => {
+        this.refreshPromos(targetPage);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+      onPageSizeChange: (nextSize) => {
+        this.promoPageSize = nextSize;
+        this.refreshPromos(1);
+      }
+    });
+  },
+
+  filterCombos() {
+    this.refreshCombos(1);
   },
 
   filterPromos() {
-    const search = document.getElementById('hub-promo-search')?.value.toLowerCase().trim() || '';
-    const status = document.getElementById('hub-promo-status-filter')?.value || '';
-    const tableBody = document.getElementById('hub-promos-table-body');
-
-    this.promotions = this.allPromotions.filter(p => {
-      const name = (p.name || '').toLowerCase();
-      const prodName = (p.product?.name || p.product_name || '').toLowerCase();
-      const matchesSearch = !search || name.includes(search) || prodName.includes(search);
-
-      let matchesStatus = true;
-      const now = new Date();
-      const start = p.start_date ? new Date(p.start_date) : null;
-      const end = p.end_date ? new Date(p.end_date) : null;
-
-      if (status === 'active') {
-        matchesStatus = p.is_active && (!start || now >= start) && (!end || now <= end);
-      } else if (status === 'pending') {
-        matchesStatus = p.is_active && start && now < start;
-      } else if (status === 'expired') {
-        matchesStatus = !p.is_active || (end && now > end);
-      }
-
-      return matchesSearch && matchesStatus;
-    });
-
-    if (tableBody) tableBody.innerHTML = this.renderPromosRows(this.promotions);
+    this.refreshPromos(1);
   },
 
   bindEvents(initialTab = null) {
@@ -747,7 +848,11 @@ export const PromotionsHubView = {
 
     // 2. Buscador y Subpestañas de Combos
     const comboSearch = document.getElementById('hub-combo-search');
-    comboSearch?.addEventListener('input', () => this.filterCombos());
+    comboSearch?.addEventListener('input', () => {
+      this.comboSearchQuery = comboSearch.value.trim();
+      clearTimeout(this.comboDebounceTimer);
+      this.comboDebounceTimer = setTimeout(() => this.refreshCombos(1), 300);
+    });
 
     document.querySelectorAll('.combo-subtab').forEach(btn => {
       btn.addEventListener('click', (e) => {
@@ -758,13 +863,24 @@ export const PromotionsHubView = {
         });
         e.currentTarget.classList.remove('bg-slate-surface', 'text-gray-600');
         e.currentTarget.classList.add('bg-deep-obsidian', 'text-white', 'font-bold');
-        this.filterCombos();
+        this.refreshCombos(1);
       });
     });
 
     // 3. Buscador y Filtro de Promociones
-    document.getElementById('hub-promo-search')?.addEventListener('input', () => this.filterPromos());
-    document.getElementById('hub-promo-status-filter')?.addEventListener('change', () => this.filterPromos());
+    const promoSearch = document.getElementById('hub-promo-search');
+    promoSearch?.addEventListener('input', () => {
+      this.promoSearchQuery = promoSearch.value.trim();
+      clearTimeout(this.promoDebounceTimer);
+      this.promoDebounceTimer = setTimeout(() => this.refreshPromos(1), 300);
+    });
+    document.getElementById('hub-promo-status-filter')?.addEventListener('change', (e) => {
+      this.promoStatusFilter = e.target.value;
+      this.refreshPromos(1);
+    });
+
+    this.bindCombosPagination();
+    this.bindPromosPagination();
 
     // 4. Toggle Estado Combo (Pausar / Activar)
     document.addEventListener('change', async (e) => {
