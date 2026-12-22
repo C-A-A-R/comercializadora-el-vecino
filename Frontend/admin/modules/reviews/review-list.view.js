@@ -463,10 +463,15 @@ export const ReviewListView = {
       // Si se marca como reclamo: automáticamente pasa a no ser visualizado
       const btnComplaint = e.target.closest('[data-action="toggle-review-complaint"]');
       if (btnComplaint) {
+        if (this.processingComplaint) return;
+        this.processingComplaint = true;
         const id = btnComplaint.dataset.id;
         const targetType = btnComplaint.dataset.target; // 'complaint' | 'conformity'
         const r = this.reviews.find(item => item.id == id);
-        if (!r) return;
+        if (!r) {
+          this.processingComplaint = false;
+          return;
+        }
 
         if (targetType === 'complaint') {
           const confirmed = await ConfirmDialog.show({
@@ -477,12 +482,18 @@ export const ReviewListView = {
             type: 'danger'
           });
 
-          if (!confirmed) return;
+          if (!confirmed) {
+            this.processingComplaint = false;
+            return;
+          }
 
           try {
             await ReviewService.toggleComplaint(id, true);
           } catch (err) {
-            console.warn('Backend indisponible, actualizando localmente:', err);
+            console.error('[ReviewListView] Error persistiendo reclamo:', err);
+            Toast.show('No se pudo guardar el reclamo en el servidor', 'error');
+            this.processingComplaint = false;
+            return;
           }
           r.is_complaint = true;
           r.is_visible = false; // AUTOMÁTICAMENTE PASA A NO SER VISUALIZADO
@@ -497,12 +508,18 @@ export const ReviewListView = {
             type: 'primary'
           });
 
-          if (!confirmed) return;
+          if (!confirmed) {
+            this.processingComplaint = false;
+            return;
+          }
 
           try {
             await ReviewService.toggleComplaint(id, false);
           } catch (err) {
-            console.warn('Backend indisponible, actualizando localmente:', err);
+            console.error('[ReviewListView] Error persistiendo conformidad:', err);
+            Toast.show('No se pudo guardar la conformidad en el servidor', 'error');
+            this.processingComplaint = false;
+            return;
           }
           r.is_complaint = false;
           r.is_visible = true; // Al ser conformidad se habilita para visualización
@@ -512,6 +529,7 @@ export const ReviewListView = {
 
         this.updateKpis();
         this.filter();
+        this.processingComplaint = false;
         return;
       }
 

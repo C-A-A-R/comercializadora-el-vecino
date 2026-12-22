@@ -1,3 +1,5 @@
+import json
+
 from rest_framework import serializers
 from apps.promotions.models import (
     DiscountedPromotions, 
@@ -39,6 +41,23 @@ class DiscountedPromotionsSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'is_active']
 
+    def validate(self, attrs):
+        name = (attrs.get('name') or getattr(self.instance, 'name', '')).strip()
+        start = attrs.get('start_date') or getattr(self.instance, 'start_date', None)
+        end = attrs.get('end_date') or getattr(self.instance, 'end_date', None)
+        if name and start and end:
+            duplicate = DiscountedPromotions.objects.filter(
+                is_deleted=False,
+                name__iexact=name,
+                start_date__lte=end,
+                end_date__gte=start,
+            )
+            if self.instance:
+                duplicate = duplicate.exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                raise serializers.ValidationError({'name': 'Ya existe una promoción activa con este nombre en el periodo seleccionado.'})
+        return attrs
+
     def create(self, validated_data):
         raw_products = self.initial_data.get('products') or self.initial_data.get('product_ids')
         if not raw_products and self.initial_data.get('product_id'):
@@ -50,6 +69,12 @@ class DiscountedPromotionsSerializer(serializers.ModelSerializer):
                 pid = prod_id.get('id') if isinstance(prod_id, dict) else prod_id
                 if pid:
                     PromotionProduct.objects.get_or_create(discounted_promotions=promo, product_id=pid)
+
+        if not promo.image:
+            linked = promo.promotion_products.select_related('product').first()
+            if linked and linked.product.product_image:
+                promo.image = linked.product.product_image.name
+                promo.save(update_fields=['image'])
         return promo
 
     def update(self, instance, validated_data):
@@ -103,8 +128,52 @@ class PromotionComboSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'is_active', 'original_total_price', 'savings', 'savings_percentage']
 
+    def _get_raw_items(self):
+        raw_items = self.initial_data.get('items') or self.initial_data.get('combo_products') or []
+        if isinstance(raw_items, str):
+            try:
+                raw_items = json.loads(raw_items)
+            except json.JSONDecodeError:
+                raw_items = []
+        return raw_items if isinstance(raw_items, list) else []
+
+    def validate(self, attrs):
+        if self.instance is None and not bool(self.initial_data.get('image')):
+            raise serializers.ValidationError({'image': 'Debe adjuntar una imagen para crear el combo.'})
+
+        raw_items = self._get_raw_items()
+        if not raw_items and self.instance:
+            raw_items = [
+                {'product_id': item.product_id, 'quantity': item.quantity}
+                for item in self.instance.combo_products.all()
+            ]
+        unique_ids = set()
+        for item in raw_items:
+            pid = item.get('product_id') or item.get('product') if isinstance(item, dict) else None
+            if isinstance(pid, dict):
+                pid = pid.get('id')
+            if pid:
+                unique_ids.add(str(pid))
+        if len(unique_ids) < 2:
+            raise serializers.ValidationError({'items': 'El combo debe incluir al menos dos productos diferentes. Repetir cantidad del mismo producto no es válido.'})
+
+        name = (attrs.get('name') or getattr(self.instance, 'name', '')).strip()
+        start = attrs.get('start_date') or getattr(self.instance, 'start_date', None)
+        end = attrs.get('end_date') or getattr(self.instance, 'end_date', None)
+        if name and start:
+            duplicate = PromotionCombo.objects.filter(is_deleted=False, name__iexact=name)
+            if end:
+                duplicate = duplicate.filter(start_date__lte=end, end_date__gte=start)
+            else:
+                duplicate = duplicate.filter(end_date__isnull=True)
+            if self.instance:
+                duplicate = duplicate.exclude(pk=self.instance.pk)
+            if duplicate.exists():
+                raise serializers.ValidationError({'name': 'Ya existe un combo activo con este nombre en el periodo seleccionado.'})
+        return attrs
+
     def create(self, validated_data):
-        raw_items = self.initial_data.get('items') or self.initial_data.get('combo_products')
+        raw_items = self._get_raw_items()
         combo = super().create(validated_data)
         if raw_items and isinstance(raw_items, list):
             for item in raw_items:
@@ -118,7 +187,12 @@ class PromotionComboSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         combo = super().update(instance, validated_data)
-        raw_items = self.initial_data.get('items') or self.initial_data.get('combo_products')
+        raw_items = self._get_raw_items()
+        if not raw_items:
+            raw_items = [
+                {'product_id': item.product_id, 'quantity': item.quantity}
+                for item in instance.combo_products.all()
+            ]
         if raw_items is not None and isinstance(raw_items, list):
             ProductCombo.objects.filter(combo=combo).delete()
             for item in raw_items:

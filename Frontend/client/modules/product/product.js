@@ -6,7 +6,7 @@
 
 document.addEventListener('DOMContentLoaded', () => {
   if (window.Navbar) window.Navbar.mount('#navbar-mount', 'catalogo');
-  if (window.Footer) window.Footer.mount('#footer-mount');
+  if (window.Footer) window.Footer.mount('#footer-mount', 'catalogo');
 
   // DOM Elements
   const productsContainer = document.getElementById('productsContainer');
@@ -45,6 +45,10 @@ document.addEventListener('DOMContentLoaded', () => {
     search: (urlParams.get('q') || urlParams.get('search') || '').trim(),
     featuredOnly: ['true', '1', 'yes'].includes(String(urlParams.get('featured') || '').toLowerCase()),
     inStockOnly: false,
+    minPrice: (urlParams.get('min_price') || '').trim(),
+    maxPrice: (urlParams.get('max_price') || '').trim(),
+    status: (urlParams.get('status') || 'active').trim() || 'active',
+    includePrices: !['false', '0', 'no'].includes(String(urlParams.get('include_prices') || 'true').toLowerCase()),
     ordering: urlParams.get('ordering') || 'default',
     totalItems: 0,
     totalPages: 1,
@@ -119,6 +123,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (state.brand && state.brand !== 'all') nextParams.set('brand', state.brand);
       if (state.search) nextParams.set('q', state.search);
       if (state.featuredOnly) nextParams.set('featured', 'true');
+      if (state.minPrice) nextParams.set('min_price', state.minPrice);
+      if (state.maxPrice) nextParams.set('max_price', state.maxPrice);
+      if (state.status && state.status !== 'active') nextParams.set('status', state.status);
+      if (!state.includePrices) nextParams.set('include_prices', 'false');
       if (state.ordering && state.ordering !== 'default') nextParams.set('ordering', state.ordering);
       const query = nextParams.toString();
       const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
@@ -157,7 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </button>
       `;
 
-      items.forEach(item => {
+      items.filter(item => Number(item.products_count ?? item.count ?? 0) > 0).forEach(item => {
         const val = String(item.value ?? item.id ?? item.name);
         const label = String(item.name ?? val);
         const count = Number(item.products_count ?? item.count ?? 0);
@@ -187,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let options = `<option value="all">${escapeHtml(mobileAllLabel)} (${Number(allCount || 0)})</option>`;
       let matchedValue = 'all';
 
-      items.forEach(item => {
+      items.filter(item => Number(item.products_count ?? item.count ?? 0) > 0).forEach(item => {
         const val = String(item.value ?? item.id ?? item.name);
         const label = String(item.name ?? val);
         const count = Number(item.products_count ?? item.count ?? 0);
@@ -488,6 +496,9 @@ document.addEventListener('DOMContentLoaded', () => {
         brand: state.brand,
         search: state.search,
         featuredOnly: state.featuredOnly,
+        min_price: state.minPrice,
+        max_price: state.maxPrice,
+        status: state.status,
         ordering: getBackendOrdering()
       });
 
@@ -542,6 +553,10 @@ document.addEventListener('DOMContentLoaded', () => {
     state.search = '';
     state.inStockOnly = false;
     state.featuredOnly = false;
+    state.minPrice = '';
+    state.maxPrice = '';
+    state.status = 'active';
+    state.includePrices = true;
     state.ordering = 'default';
 
     if (searchInput) searchInput.value = '';

@@ -10,9 +10,11 @@ from apps.product.api.views import (
     ProductReviewViewSet,
     ProductViewLogViewSet,
     FeaturedProductsAPIView,
-    ExportCatalogPDFAPIView
+    ExportCatalogPDFAPIView,
+    ExportCatalogCountAPIView
 )
 from apps.product.api.dashboard_views import DashboardSummaryAPIView
+from apps.product.report.views import ProductReportView
 
 router = DefaultRouter()
 
@@ -29,8 +31,11 @@ router.register(r'product-view-logs', ProductViewLogViewSet, basename='product-v
 urlpatterns = [
     path('featured-products/', FeaturedProductsAPIView.as_view(), name='featured-products'),
     path('catalog/export-pdf/', ExportCatalogPDFAPIView.as_view(), name='export-catalog-pdf'),
+    path('catalog/export-count/', ExportCatalogCountAPIView.as_view(), name='export-catalog-count'),
     path('products/catalog/export-pdf/', ExportCatalogPDFAPIView.as_view(), name='export-products-catalog-pdf'),
     path('dashboard/summary/', DashboardSummaryAPIView.as_view(), name='dashboard-summary'),
     path('products/statistics/dashboard/', DashboardSummaryAPIView.as_view(), name='products-statistics-dashboard'),
+    path('reports/<str:report_type>/', ProductReportView.as_view(), name='products-report'),
+    path('reportes/<str:report_type>/', ProductReportView.as_view(), name='productos-reporte'),
 ] + router.urls
 

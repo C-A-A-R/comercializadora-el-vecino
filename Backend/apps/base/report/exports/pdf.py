@@ -8,11 +8,11 @@ from reportlab.lib.pagesizes import letter
 
 from reportlab.platypus import  SimpleDocTemplate, Paragraph, Spacer
 
-from apps.base.reportes.pdf_componentes.header import ReportHeader
-from apps.base.reportes.pdf_componentes.single_table import ReportSingleTable
-from apps.base.reportes.pdf_componentes.nested_table import ReportNestedTable
-from apps.base.reportes.pdf_componentes.styles import get_report_styles
-from apps.base.reportes.pdf_componentes.header_table import ReportHeaderTable
+from apps.base.report.pdf_componentes.header import ReportHeader
+from apps.base.report.pdf_componentes.single_table import ReportSingleTable
+from apps.base.report.pdf_componentes.nested_table import ReportNestedTable
+from apps.base.report.pdf_componentes.styles import get_report_styles
+from apps.base.report.pdf_componentes.header_table import ReportHeaderTable
 
 
 class PdfExporter:

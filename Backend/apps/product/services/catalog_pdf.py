@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from PIL import Image
 from django.conf import settings
 from pypdf import PdfReader, PdfWriter
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfbase import pdfmetrics
@@ -42,7 +43,23 @@ def _default_layout_config() -> Dict[str, Any]:
             "name_rgb": [0.08, 0.08, 0.08],
             "price_rgb": [0.15, 0.55, 0.2],
             "specification_rgb": [0.2, 0.2, 0.2],
-            "index_rgb": [0.08, 0.08, 0.08]
+            "index_rgb": [0.4745, 0.1569, 0.7922]
+        },
+        "cards": {
+            "name_gradient": ["#5865F2", "#A855D9", "#EC54BD"],
+            "name_text_rgb": [1.0, 1.0, 1.0],
+            "specification_gradient": ["#F28BD8", "#9553A8"],
+            "price_gradient": ["#6268F4", "#8652DB", "#00B77A"],
+            "name_height": 30,
+            "name_radius": 12,
+            "name_horizontal_padding": 12,
+            "specification_padding_x": 10,
+            "specification_padding_y": 12,
+            "specification_radius": 15,
+            "price_width": 100,
+            "price_height": 28,
+            "price_gap": 5,
+            "price_radius": 10
         },
         "text_limits": {
             "name_max_chars": 80,
@@ -71,9 +88,9 @@ def _default_layout_config() -> Dict[str, Any]:
             "name_max_chars": 60
         },
         "slots": [
-            {"name_x": 38, "name_y": 700, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 530, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 710, "spec_width": 300, "spec_font_size": 12, "spec_line_height": 20, "price_x": 555, "price_y": 730, "price_font_size": 17},
-            {"name_x": 38, "name_y": 530, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 295, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 475, "spec_width": 300, "spec_font_size": 12, "spec_line_height": 20, "price_x": 555, "price_y": 495, "price_font_size": 17},
-            {"name_x": 38, "name_y": 290, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 60, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 240, "spec_width": 300, "spec_font_size": 12, "spec_line_height": 20, "price_x": 555, "price_y": 260, "price_font_size": 17}
+            {"name_x": 38, "name_y": 700, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 500, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 600, "spec_width": 300, "spec_font_size": 11, "spec_line_height": 16, "spec_box_x": 245, "spec_box_y": 470, "spec_box_width": 320, "spec_box_height": 155, "price_x": 555, "price_font_size": 17},
+            {"name_x": 38, "name_y": 488, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 285, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 385, "spec_width": 300, "spec_font_size": 11, "spec_line_height": 16, "spec_box_x": 245, "spec_box_y": 255, "spec_box_width": 320, "spec_box_height": 155, "price_x": 555, "price_font_size": 17},
+            {"name_x": 38, "name_y": 273, "name_width": 510, "name_font_size": 18, "img_x": 38, "img_y": 55, "img_w": 220, "img_h": 220, "spec_x": 255, "spec_y": 205, "spec_width": 300, "spec_font_size": 11, "spec_line_height": 16, "spec_box_x": 245, "spec_box_y": 75, "spec_box_width": 320, "spec_box_height": 155, "price_x": 555, "price_font_size": 17}
         ]
     }
 
@@ -94,6 +111,7 @@ def load_layout_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
     defaults = _default_layout_config()
     for key in ("pages_config", "fonts", "colors", "text_limits", "index", "category_header"):
         config.setdefault(key, defaults[key])
+    config.setdefault("cards", defaults["cards"])
     config.setdefault("items_per_page", defaults["items_per_page"])
     config.setdefault("slots", defaults["slots"])
     return config
@@ -103,14 +121,14 @@ def _register_catalog_fonts(config: Dict[str, Any]) -> None:
     """Registra Poppins si existe; de lo contrario usa una sans moderna del sistema."""
     font_candidates = {
         "CatalogSans": [
-            CATALOG_TEMPLATE_DIR / "fonts" / "Poppins-Regular.ttf",
+            CATALOG_TEMPLATE_DIR / "fonts" / "Poppins" / "Poppins-Regular.ttf",
             Path("C:/Windows/Fonts/Poppins-Regular.ttf"),
             Path("C:/Windows/Fonts/segoeui.ttf"),
             Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
             Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")
         ],
         "CatalogSans-Bold": [
-            CATALOG_TEMPLATE_DIR / "fonts" / "Poppins-Bold.ttf",
+            CATALOG_TEMPLATE_DIR / "fonts" / "Poppins" / "Poppins-Bold.ttf",
             Path("C:/Windows/Fonts/Poppins-Bold.ttf"),
             Path("C:/Windows/Fonts/segoeuib.ttf"),
             Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
@@ -213,16 +231,43 @@ def _draw_wrapped_text(
     font: str,
     font_size: float,
     line_height: float,
-    max_lines: Optional[int] = None
+    max_lines: Optional[int] = None,
+    fill_rgb: Optional[Sequence[float]] = None
 ) -> int:
     lines = simpleSplit(text, font, font_size, width)
     if max_lines is not None:
         lines = lines[:max_lines]
     pdf_canvas.setFont(font, font_size)
+    if fill_rgb is not None:
+        pdf_canvas.setFillColorRGB(*fill_rgb)
     for line in lines:
         pdf_canvas.drawString(x, y, line)
         y -= line_height
     return len(lines)
+
+
+def _draw_gradient_round_rect(
+    pdf_canvas: canvas.Canvas,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    radius: float,
+    gradient_colors: Sequence[str]
+) -> None:
+    """Dibuja un gradiente vectorial recortado al contorno redondeado."""
+    path = pdf_canvas.beginPath()
+    path.roundRect(x, y, width, height, radius)
+    pdf_canvas.saveState()
+    pdf_canvas.clipPath(path, stroke=0, fill=0)
+    pdf_canvas.linearGradient(
+        x,
+        y,
+        x + width,
+        y,
+        [HexColor(color) for color in gradient_colors]
+    )
+    pdf_canvas.restoreState()
 
 
 def _product_specifications(product) -> List[Tuple[str, str]]:
@@ -262,6 +307,7 @@ def draw_product_text(
     fonts = full_config.get("fonts", {})
     colors = full_config.get("colors", {})
     limits = full_config.get("text_limits", {})
+    cards = full_config.get("cards", {})
 
     # El nombre se ubica sobre la imagen; el tamaño y los márgenes vienen del slot JSON.
     product_name = getattr(product, 'product_name', '') or ''
@@ -270,40 +316,100 @@ def draw_product_text(
         product_name = product_name[:max_name_chars - 3] + '...'
     name_font = fonts.get("name_font", "Helvetica-Bold")
     name_size = slot_config.get("name_font_size", 14)
+    name_width = slot_config.get(
+        "name_width",
+        slot_config.get("spec_width", 340) + slot_config.get("img_w", 150) + 25
+    )
+    name_height = cards.get("name_height", 30)
+    name_padding = cards.get("name_horizontal_padding", 12)
+    measured_name_width = pdfmetrics.stringWidth(product_name, name_font, name_size)
+    name_box_width = min(name_width, measured_name_width + name_padding * 2)
+    name_box_y = slot_config["name_y"] - (name_height - name_size) / 2
+    _draw_gradient_round_rect(
+        pdf_canvas,
+        slot_config["name_x"],
+        name_box_y,
+        name_box_width,
+        name_height,
+        cards.get("name_radius", 12),
+        cards.get("name_gradient", ["#5865F2", "#A855D9", "#EC54BD"])
+    )
     pdf_canvas.setFont(name_font, name_size)
-    pdf_canvas.setFillColorRGB(*colors.get("name_rgb", [0.08, 0.08, 0.08]))
+    pdf_canvas.setFillColorRGB(*cards.get("name_text_rgb", [1.0, 1.0, 1.0]))
     _draw_wrapped_text(
-        pdf_canvas, product_name, slot_config["name_x"], slot_config["name_y"],
-        slot_config.get("name_width", slot_config.get("spec_width", 340) + slot_config.get("img_w", 150) + 25),
-        name_font, name_size, name_size + 2, max_lines=1
+        pdf_canvas, product_name, slot_config["name_x"] + name_padding, slot_config["name_y"],
+        max(1, name_width - name_padding * 2),
+        name_font, name_size, name_size + 2, max_lines=1,
+        fill_rgb=cards.get("name_text_rgb", [1.0, 1.0, 1.0])
     )
 
-    # Las especificaciones se distribuyen en la columna lateral de la imagen.
+    # La ficha técnica queda dentro de una tarjeta redondeada de dos tonos.
     specification_font = fonts.get("specification_font", "Helvetica")
     specification_size = slot_config.get("spec_font_size", 10)
     line_height = slot_config.get("spec_line_height", 17)
     max_lines = limits.get("specifications_max_lines", 8)
-    current_y = slot_config.get("spec_y", slot_config.get("name_y", 0) - 30)
+    spec_box_x = slot_config.get("spec_box_x", slot_config["spec_x"] - 10)
+    spec_box_y = slot_config.get("spec_box_y", slot_config.get("spec_y", 0) - 140)
+    spec_box_width = slot_config.get("spec_box_width", slot_config.get("spec_width", 340) + 20)
+    spec_box_height = slot_config.get("spec_box_height", 155)
+    _draw_gradient_round_rect(
+        pdf_canvas,
+        spec_box_x,
+        spec_box_y,
+        spec_box_width,
+        spec_box_height,
+        cards.get("specification_radius", 15),
+        cards.get("specification_gradient", ["#F28BD8", "#9553A8"])
+    )
+    current_y = slot_config.get(
+        "spec_y",
+        spec_box_y + spec_box_height - cards.get("specification_padding_y", 12) - specification_size
+    )
+    text_x = slot_config["spec_x"]
+    text_width = slot_config.get("spec_width", 340)
     rendered_lines = 0
     for label, value in _product_specifications(product):
         remaining_lines = max_lines - rendered_lines
         if remaining_lines <= 0:
             break
-        lines = simpleSplit(f"{label}: {value}", specification_font, specification_size, slot_config.get("spec_width", 340))
+        lines = simpleSplit(f"{label}: {value}", specification_font, specification_size, text_width)
         lines = lines[:remaining_lines]
         pdf_canvas.setFont(specification_font, specification_size)
-        pdf_canvas.setFillColorRGB(*colors.get("specification_rgb", [0.2, 0.2, 0.2]))
+        pdf_canvas.setFillColorRGB(0, 0, 0)
         for line in lines:
-            pdf_canvas.drawString(slot_config["spec_x"], current_y, line)
+            pdf_canvas.drawString(text_x, current_y, line)
             current_y -= line_height
             rendered_lines += 1
 
     if include_prices:
         price = getattr(product, 'price', 0)
         price_text = f"${price:,.2f}"
-        pdf_canvas.setFont(fonts.get("price_font", "Helvetica-Bold"), slot_config.get("price_font_size", 13))
-        pdf_canvas.setFillColorRGB(*colors.get("price_rgb", [0.15, 0.55, 0.2]))
-        pdf_canvas.drawRightString(slot_config["price_x"], slot_config["price_y"], price_text)
+        price_font = fonts.get("price_font", "Helvetica-Bold")
+        price_size = slot_config.get("price_font_size", 13)
+        price_width = max(
+            cards.get("price_width", 100),
+            pdfmetrics.stringWidth(price_text, price_font, price_size)
+            + cards.get("price_horizontal_padding", 20)
+        )
+        price_height = cards.get("price_height", 28)
+        price_x = spec_box_x + spec_box_width - price_width
+        price_y = spec_box_y - slot_config.get("price_gap", cards.get("price_gap", 5)) - price_height
+        _draw_gradient_round_rect(
+            pdf_canvas,
+            price_x,
+            price_y,
+            price_width,
+            price_height,
+            cards.get("price_radius", 10),
+            cards.get("price_gradient", ["#6268F4", "#8652DB", "#00B77A"])
+        )
+        pdf_canvas.setFont(price_font, price_size)
+        pdf_canvas.setFillColorRGB(1, 1, 1)
+        pdf_canvas.drawCentredString(
+            price_x + price_width / 2,
+            price_y + (price_height - price_size) / 2 + 2,
+            price_text
+        )
 
     pdf_canvas.setFillColorRGB(0, 0, 0)
 
@@ -403,6 +509,77 @@ def _category_groups(products: Sequence[Any]) -> Tuple[List[Dict[str, Any]], Lis
     return groups, unassigned_products
 
 
+def _subcategory_sections(
+    products: Sequence[Any],
+    include_subcategory_headers: bool
+) -> Tuple[List[Dict[str, Any]], List[Any]]:
+    """
+    Construye secciones eficientes por categoría/subcategoría.
+    Si include_subcategory_headers=False conserva el comportamiento de secciones por categoría.
+    """
+    if not include_subcategory_headers:
+        category_groups, unassigned = _category_groups(products)
+        return [
+            {
+                "category": group["category"],
+                "subcategory": None,
+                "name": group["category"].category_name,
+                "products": group["products"],
+            }
+            for group in category_groups
+        ], unassigned
+
+    category_sections: Dict[int, Dict[str, Any]] = {}
+    unassigned_products = []
+
+    for product in products:
+        sub_categories = getattr(product, 'sub_categories', [])
+        if hasattr(sub_categories, 'all'):
+            sub_categories = sub_categories.all()
+        found_section = False
+
+        for sub_category in sub_categories:
+            if getattr(sub_category, 'is_deleted', False):
+                continue
+            category = getattr(sub_category, 'category', None)
+            if not category or getattr(category, 'is_deleted', False):
+                continue
+
+            found_section = True
+            category_key = category.id
+            if category_key not in category_sections:
+                category_sections[category_key] = {
+                    "category": category,
+                    "subcategories": {},
+                }
+
+            subcategory_key = sub_category.id
+            subcategories = category_sections[category_key]["subcategories"]
+            if subcategory_key not in subcategories:
+                subcategories[subcategory_key] = {
+                    "category": category,
+                    "subcategory": sub_category,
+                    "name": sub_category.sub_category_name,
+                    "products": [],
+                }
+            subcategories[subcategory_key]["products"].append(product)
+
+        if not found_section:
+            unassigned_products.append(product)
+
+    sections = []
+    for category_section in sorted(
+        category_sections.values(),
+        key=lambda section: (section["category"].category_name or '').casefold()
+    ):
+        subcategory_sections = sorted(
+            category_section["subcategories"].values(),
+            key=lambda section: (section["name"] or '').casefold()
+        )
+        sections.extend(subcategory_sections)
+    return sections, unassigned_products
+
+
 def _draw_index_page(pdf_canvas: canvas.Canvas, entries, index_config, colors, fonts) -> None:
     title_size = index_config.get("title_font_size", 22)
     pdf_canvas.setFont(fonts.get("name_font", "Helvetica-Bold"), title_size)
@@ -410,7 +587,7 @@ def _draw_index_page(pdf_canvas: canvas.Canvas, entries, index_config, colors, f
     pdf_canvas.drawCentredString(
         index_config.get("title_x", 297),
         index_config.get("title_y", 740),
-        "ÍNDICE DE CATEGORÍAS"
+        "Guía de Productos"
     )
 
     first_row_y = index_config.get("rows_y", 675)
@@ -421,9 +598,10 @@ def _draw_index_page(pdf_canvas: canvas.Canvas, entries, index_config, colors, f
     row_font = fonts.get("specification_font", "Helvetica")
     leader_gap = index_config.get("leader_gap", 8)
     pdf_canvas.setFont(row_font, font_size)
+    pdf_canvas.setFillColorRGB(0, 0, 0)
     for offset, (category_name, catalog_page) in enumerate(entries):
         y = first_row_y - offset * row_height
-        page_label = str(catalog_page)
+        page_label = f"Pag. {catalog_page}"
         page_width = pdfmetrics.stringWidth(page_label, row_font, font_size)
         page_x = rows_x + rows_width
         category_max_width = max(0, rows_width - page_width - leader_gap * 3)
@@ -433,23 +611,36 @@ def _draw_index_page(pdf_canvas: canvas.Canvas, entries, index_config, colors, f
 
         pdf_canvas.drawString(rows_x, y, display_name)
         dots_start = rows_x + pdfmetrics.stringWidth(display_name, row_font, font_size) + leader_gap
+        page_label = f"Pag. {catalog_page}"
+        page_width = pdfmetrics.stringWidth(page_label, row_font, font_size)
         dots_end = page_x - page_width - leader_gap
         dot_width = pdfmetrics.stringWidth(".", row_font, font_size)
         dot_count = max(0, int((dots_end - dots_start) / dot_width))
         if dot_count:
             pdf_canvas.drawString(dots_start, y, "." * dot_count)
+        pdf_canvas.setFillColorRGB(*colors.get("index_rgb", [0.4745, 0.1569, 0.7922]))
         pdf_canvas.drawRightString(page_x, y, page_label)
+        pdf_canvas.setFillColorRGB(0, 0, 0)
     pdf_canvas.setFillColorRGB(0, 0, 0)
 
 
-def _draw_category_header(pdf_canvas: canvas.Canvas, category, config: Dict[str, Any]) -> None:
+def _draw_category_header(
+    pdf_canvas: canvas.Canvas,
+    category,
+    config: Dict[str, Any],
+    subcategory=None
+) -> None:
     header_config = config.get("category_header", {})
 
-    # Imagen centrada y nombre separado del borde inferior según category_header del JSON.
+    # Las subcategorías usan el fondo visual de su categoría; pueden usar su
+    # propia imagen y muestran su nombre como encabezado de sección.
+    image_field = getattr(subcategory, 'sub_category_image', None) if subcategory else None
+    if not image_field:
+        image_field = getattr(category, 'category_image', None)
     image_reader = _resolve_image_reader(
-        getattr(category, 'category_image', None),
-        'categoría',
-        getattr(category, 'id', None)
+        image_field,
+        'subcategoría' if subcategory else 'categoría',
+        getattr(subcategory if subcategory else category, 'id', None)
     )
     if image_reader:
         pdf_canvas.drawImage(
@@ -463,7 +654,9 @@ def _draw_category_header(pdf_canvas: canvas.Canvas, category, config: Dict[str,
             mask='auto'
         )
 
-    name = getattr(category, 'category_name', '') or ''
+    name = getattr(subcategory, 'sub_category_name', '') if subcategory else ''
+    if not name:
+        name = getattr(category, 'category_name', '') or ''
     max_chars = header_config.get("name_max_chars", 60)
     if len(name) > max_chars:
         name = name[:max_chars - 3] + '...'
@@ -486,9 +679,10 @@ def build_filtered_catalog_pdf(
     config_path: Optional[Path] = None,
     include_prices: bool = False,
     include_index: bool = True,
-    include_category_headers: bool = True
+    include_category_headers: bool = True,
+    include_subcategory_headers: bool = False
 ) -> bytes:
-    """Compone portada, índice opcional, secciones por categoría y sus productos."""
+    """Compone portada, índice opcional y secciones por categoría/subcategoría."""
     layout_config = load_layout_config(config_path)
     _register_catalog_fonts(layout_config)
     pages_config = layout_config.get("pages_config", {})
@@ -505,19 +699,22 @@ def build_filtered_catalog_pdf(
         header_template_indices = [product_template_index]
 
     products = list(products_queryset)
-    category_groups, unassigned_products = _category_groups(products)
+    catalog_sections, unassigned_products = _subcategory_sections(
+        products,
+        include_subcategory_headers
+    )
     slots = layout_config.get("slots", [])
     if not slots:
         raise ValueError("El layout del catálogo debe definir al menos un slot de producto.")
     items_per_page = min(max(1, int(layout_config.get("items_per_page", 3))), len(slots))
     product_page_counts = [
-        int(math.ceil(len(group["products"]) / float(items_per_page)))
-        for group in category_groups
+        int(math.ceil(len(section["products"]) / float(items_per_page)))
+        for section in catalog_sections
     ]
     index_config = layout_config.get("index", {})
     rows_per_index_page = max(1, int(index_config.get("rows_per_page", 22)))
     index_page_count = (
-        max(1, int(math.ceil(len(category_groups) / float(rows_per_index_page))))
+        max(1, int(math.ceil(len(catalog_sections) / float(rows_per_index_page))))
         if include_index else 0
     )
 
@@ -529,11 +726,19 @@ def build_filtered_catalog_pdf(
     if include_index:
         category_first_pages = []
         next_page_number = 2 + index_page_count
-        for group_index, group in enumerate(category_groups):
-            category_first_pages.append((group["category"].category_name, next_page_number))
-            next_page_number += product_page_counts[group_index]
-            if include_category_headers:
+        rendered_category_headers = set()
+        for section_index, section in enumerate(catalog_sections):
+            category = section["category"]
+            category_first_pages.append((section["name"], next_page_number))
+            if include_category_headers and include_subcategory_headers:
+                if category.id not in rendered_category_headers:
+                    next_page_number += 1
+                    rendered_category_headers.add(category.id)
+            if include_subcategory_headers:
                 next_page_number += 1
+            elif include_category_headers:
+                next_page_number += 1
+            next_page_number += product_page_counts[section_index]
 
         index_entries = category_first_pages
         for page_offset in range(index_page_count):
@@ -553,11 +758,53 @@ def build_filtered_catalog_pdf(
                 )
             )
 
-    # Cada categoría recibe un abridor propio; las plantillas 3 a 8 se recorren en orden.
-    for group_index, group in enumerate(category_groups):
-        category = group["category"]
-        if include_category_headers:
-            header_index = header_template_indices[group_index % len(header_template_indices)]
+    # Cada sección recibe sus encabezados sobre la plantilla de su categoría.
+    category_header_template_ids = {}
+    category_order = []
+    rendered_category_headers = set()
+    for section in catalog_sections:
+        category = section["category"]
+        if category.id not in category_header_template_ids:
+            category_order.append(category)
+            category_header_template_ids[category.id] = (
+                header_template_indices[len(category_order) - 1]
+                % len(header_template_indices)
+            )
+
+    for section_index, section in enumerate(catalog_sections):
+        category = section["category"]
+        if include_subcategory_headers:
+            category_header_template_id = category_header_template_ids[category.id]
+            if include_category_headers and category.id not in rendered_category_headers:
+                rendered_category_headers.add(category.id)
+                _add_overlay_page(
+                    writer,
+                    _template_page(reader, header_template_indices[
+                        category_header_template_id
+                    ]),
+                    lambda pdf_canvas, current_category=category: _draw_category_header(
+                        pdf_canvas, current_category, layout_config
+                    )
+                )
+
+            subcategory = section["subcategory"]
+            _add_overlay_page(
+                writer,
+                _template_page(reader, header_template_indices[
+                    category_header_template_id
+                ]),
+                lambda pdf_canvas, current_category=category, current_subcategory=subcategory: _draw_category_header(
+                    pdf_canvas,
+                    current_category,
+                    layout_config,
+                    current_subcategory
+                )
+            )
+        elif include_category_headers:
+            header_index = header_template_indices[
+                list(category_header_template_ids.keys()).index(category.id)
+                % len(header_template_indices)
+            ]
             _add_overlay_page(
                 writer,
                 _template_page(reader, header_index),
@@ -566,8 +813,8 @@ def build_filtered_catalog_pdf(
                 )
             )
 
-        for chunk_start in range(0, len(group["products"]), items_per_page):
-            chunk = group["products"][chunk_start:chunk_start + items_per_page]
+        for chunk_start in range(0, len(section["products"]), items_per_page):
+            chunk = section["products"][chunk_start:chunk_start + items_per_page]
             product_template = _template_page(reader, product_template_index)
 
             def draw_products(pdf_canvas, current_chunk=chunk):

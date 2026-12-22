@@ -508,6 +508,13 @@ class TikTokAPITests(APITestCase):
     """Pruebas de endpoints REST, paginación, borrado lógico, sync y Swagger."""
 
     def setUp(self):
+        from apps.user.models import User
+        self.admin = User.objects.create_user(
+            username='tiktok-api-admin',
+            email='tiktok-api-admin@example.com',
+            password='TestPassword123!',
+        )
+        self.client.force_authenticate(self.admin)
         base_time = timezone.now()
         self.videos = []
         for idx in range(1, 16):
@@ -639,7 +646,7 @@ class TikTokAPITests(APITestCase):
 
         self.assertEqual(sync_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(sync_resp.data['new_videos_count'], 1)
-        self.assertTrue(sync_resp.data['stopped_early'])
+        self.assertFalse(sync_resp.data['stopped_early'])
 
         status_resp = self.client.get(reverse('tiktok-videos-sync-status'))
         self.assertEqual(status_resp.status_code, status.HTTP_200_OK)

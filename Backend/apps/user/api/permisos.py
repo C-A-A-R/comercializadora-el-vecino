@@ -68,6 +68,32 @@ class IsAdminOrReadOnly(permissions.BasePermission):
         )
 
 
+class IsAdminOrReadOnlyWithPublicCreate(permissions.BasePermission):
+    """
+    Permite lectura pública y creación POST pública.
+    Las modificaciones PUT/PATCH y eliminaciones DELETE quedan reservadas
+    exclusivamente para administradores.
+    """
+    message = "Se requieren credenciales de administrador para modificar o eliminar este recurso."
+
+    def has_permission(self, request, view):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        if request.method == "POST":
+            return True
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and (
+                getattr(user, "role", None) in ["admin", "super_admin"]
+                or user.is_staff
+                or user.is_superuser
+            )
+        )
+
+
 class CanManageUsers(permissions.BasePermission):
     """
     Permiso granular para la gestión de usuarios:

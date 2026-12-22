@@ -17,7 +17,13 @@ class Command(BaseCommand):
         parser.add_argument(
             '--full',
             action='store_true',
+            default=True,
             help='Realiza un escaneo completo sin detenerse al encontrar videos existentes en la BD.',
+        )
+        parser.add_argument(
+            '--incremental',
+            action='store_true',
+            help='Usa el corte incremental optimizado en lugar del barrido completo.',
         )
         parser.add_argument(
             '--verify-deleted',
@@ -33,7 +39,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         username = options.get('username')
-        full_sync = bool(options.get('full', False))
+        full_sync = not bool(options.get('incremental', False))
         verify_deleted = bool(options.get('verify_deleted', False))
         max_videos = options.get('max_videos')
 

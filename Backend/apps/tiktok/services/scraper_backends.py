@@ -58,7 +58,7 @@ class BaseTikTokScraperBackend(ABC):
         """
         has_real_title = bool(video.title) and not video.title.startswith('Video TikTok ')
         has_display_author = bool(video.author_name) and video.author_name != video.account_username
-        if video.thumbnail_url and has_display_author and video.author_avatar_url and has_real_title and video.description:
+        if video.thumbnail_url and has_display_author and has_real_title:
             return video
 
         # 1. Intentar extraer detalles ricos desde __UNIVERSAL_DATA_FOR_REHYDRATION__ del video

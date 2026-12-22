@@ -83,7 +83,7 @@ const ProductCard = {
 
           <div class="product-card-footer-box">
             <div class="product-card-actions">
-              <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote">
+              <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote" onclick="ProductCard.trackQuote('${product.id}')">
                 <span class="material-symbols-outlined text-[18px]">chat</span>
                 <span>Cotizar WA</span>
               </a>
@@ -110,6 +110,15 @@ const ProductCard = {
       return `../product/detail.html?id=${safeId}`;
     }
     return `./client/modules/product/detail.html?id=${safeId}`;
+  },
+
+  async trackQuote(productId) {
+    if (!productId) return;
+    try {
+      await window.Api?.post(`/products/${productId}/quote/`, {});
+    } catch (error) {
+      console.warn('[ProductCard] No se pudo registrar la cotización:', error.message);
+    }
   },
 
   /**

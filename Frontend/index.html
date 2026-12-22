@@ -42,7 +42,7 @@
        HERO PRINCIPAL (DARK NEO-TECH)
        ========================================================================== -->
   <section class="hero-dark">
-    <div class="container">
+    <div class="container hero-layout">
       <div class="hero-content">
         <div class="badge badge-neon-cyan">
           <span class="material-symbols-outlined">bolt</span>
@@ -58,31 +58,37 @@
           sellado y recibe cotización personalizada al instante vía WhatsApp.
         </p>
 
-        <div class="flex flex-wrap gap-md">
-          <a href="promociones.html" id="heroPromotionsBtn" class="btn btn-neon-magenta btn-lg" style="display: none;">
-            <span class="material-symbols-outlined">auto_awesome</span>
-            <span>Ver Combos del Mes</span>
-          </a>
-          <a href="./client/modules/product/product.html" class="btn btn-neon-cyan btn-lg">
-            <span class="material-symbols-outlined">format_list_bulleted</span>
-            <span>Explorar Catálogo Técnico</span>
-          </a>
-        </div>
-
         <!-- Métricas en vivo -->
         <div class="hero-stats-grid">
           <div class="hero-stat-card">
             <span class="hero-stat-num">&lt; 5 min</span>
             <span class="hero-stat-label">Respuesta WhatsApp</span>
           </div>
-          <div class="hero-stat-card">
-            <span class="hero-stat-num text-neon-magenta">100%</span>
-            <span class="hero-stat-label">Garantía Directa</span>
-          </div>
+
           <div class="hero-stat-card">
             <span class="hero-stat-num text-electric-blue">0 Intermediarios</span>
             <span class="hero-stat-label">Lotes Sellados</span>
           </div>
+        </div>
+      </div>
+
+      <!-- Columna derecha: Fachada de tienda & Cashea -->
+      <div class="hero-media-column">
+        <div class="hero-storefront-card">
+          <img
+            src="./assets/images/fachada-comercializadora.jpg"
+            alt="Fachada Comercializadora El Vecino"
+            class="hero-storefront-img"
+            loading="eager"
+          >
+        </div>
+        <div class="hero-cashea-card">
+          <img
+            src="./assets/images/cashea.png"
+            alt="Ya tenemos Cashea"
+            class="hero-cashea-img"
+            loading="eager"
+          >
         </div>
       </div>
     </div>
@@ -190,8 +196,7 @@
 
       <!-- Botón Inferior para Explorar Todo el Inventario -->
       <div class="text-center" style="margin-top: var(--space-2xl);">
-        <a href="./client/modules/product/product.html" class="btn btn-primary"
-          style="display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.85rem 2.25rem; font-weight: 700; text-decoration: none;">
+        <a href="./client/modules/product/product.html" class="btn btn-electric-blue btn-catalog-cta">
           <span class="material-symbols-outlined" style="font-size: 20px;">inventory_2</span>
           <span>Explorar Catálogo Completo de Bodega</span>
           <span class="material-symbols-outlined" style="font-size: 18px;">arrow_forward</span>

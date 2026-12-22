@@ -88,7 +88,10 @@ def _scheduler_loop(interval_seconds: Optional[int] = None) -> None:
             from apps.tiktok.services.sync_service import sync_tiktok_videos
 
             logger.info("[TikTokScheduler] Ejecutando scraping incremental automático de TikTok...")
-            result = sync_tiktok_videos(trigger_type=TikTokScrapeRun.TRIGGER_SCHEDULED)
+            result = sync_tiktok_videos(
+                trigger_type=TikTokScrapeRun.TRIGGER_SCHEDULED,
+                full_sync=True,
+            )
             logger.info(
                 "[TikTokScheduler] Ciclo completado: status=%s, nuevos=%s, omitidos=%s, corte_temprano=%s",
                 result.get('status'),

@@ -14,18 +14,24 @@ export const DashboardView = {
       loadError = err.message || 'No se pudo conectar con el servidor.';
     }
 
-    if (!stats) {
-      stats = {
-        total_productos: 0,
-        total_views_catalog: 0,
-        stock_critico: 0,
-        clics_whatsapp: 0,
-        satisfaction_index: { percentage: 0, total_reviews: 0, positive_reviews: 0 },
-        traffic_trend: { growth_pct: 0, is_positive: true, views_last_7d: 0 },
-        top_5_featured: [],
-        complaint_alerts: [],
-        whatsapp_top_consulted: []
-      };
+    if (loadError) {
+      return `
+        <div class="space-y-6">
+          <div>
+            <h1 class="text-2xl font-bold text-deep-obsidian font-display">Página Principal</h1>
+            <p class="text-sm text-gray-500">Resumen operativo del backend.</p>
+          </div>
+          <div class="bg-red-50 border border-red-200 rounded-xl p-6 text-red-700">
+            <div class="flex items-center gap-3">
+              <span class="material-symbols-outlined">cloud_off</span>
+              <div>
+                <p class="font-bold">No se pudieron cargar los datos del backend</p>
+                <p class="text-sm mt-1">${loadError}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     const top5Items = Array.isArray(stats.top_5_featured) && stats.top_5_featured.length > 0

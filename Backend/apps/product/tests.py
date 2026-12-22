@@ -136,8 +136,8 @@ class ReviewFilteringTest(TestCase):
             price=50.00
         )
 
-    def test_only_positive_reviews_returned(self):
-        """Solo las reseñas con sentiment_label='positive' deben aparecer en GET."""
+    def test_all_non_deleted_reviews_returned(self):
+        """Las reseñas no eliminadas deben aparecer públicamente, sin filtrar por sentimiento."""
         # Crear reseñas directamente
         ProductReview.objects.create(
             product=self.product,
@@ -169,8 +169,9 @@ class ReviewFilteringTest(TestCase):
             reviews = data
 
         # Solo debe haber 1 reseña positiva
-        self.assertEqual(len(reviews), 1)
-        self.assertEqual(reviews[0]['sentiment_label'], 'positive')
+        self.assertEqual(len(reviews), 3)
+        sentiments = {review['sentiment_label'] for review in reviews}
+        self.assertEqual(sentiments, {'positive', 'neutral', 'negative'})
 
     def test_soft_deleted_reviews_excluded(self):
         """Las reseñas borradas lógicamente no deben aparecer."""
@@ -192,6 +193,24 @@ class ReviewFilteringTest(TestCase):
             reviews = data
 
         self.assertEqual(len(reviews), 0)
+
+    def test_nonsense_reviews_are_hidden(self):
+        for comment in ('1234567890', 'jjjjjjjjjj', '!!!!!!!!!'):
+            response = self.client.post(
+                f'/api/products/{self.product.id}/reviews/',
+                {'comment': comment, 'customer_name': 'Prueba'},
+                format='json'
+            )
+            self.assertEqual(response.status_code, 201)
+            self.assertFalse(response.data['is_visible'])
+
+        public_response = self.client.get(f'/api/products/{self.product.id}/reviews/')
+        public_data = public_response.data
+        if isinstance(public_data, dict) and 'results' in public_data:
+            public_reviews = public_data['results']
+        else:
+            public_reviews = public_data
+        self.assertEqual(public_reviews, [])
 
     def test_create_review_via_api(self):
         """POST /api/products/<id>/reviews/ debe crear reseña con sentimiento clasificado."""
@@ -368,6 +387,81 @@ class RankingCalculationTest(TestCase):
             self.assertGreaterEqual(products[0]['ranking_score'], products[1]['ranking_score'])
 
 
+class ProductAndPromotionReportExportTest(TestCase):
+    """Prueba exportaciones Excel administrativas de productos y promociones."""
+
+    def setUp(self):
+        from apps.user.models import User
+        self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username="report-admin",
+            email="report-admin@example.com",
+            password="ReportPassword123!",
+        )
+        self.client.force_authenticate(self.admin)
+
+    def test_product_excel_report_contains_full_taxonomy(self):
+        from apps.product.models import Category, SubCategory, Product
+
+        category = Category.objects.create(category_name="Electrodomésticos")
+        subcategory = SubCategory.objects.create(
+            category=category,
+            sub_category_name="Cocina",
+        )
+        product = Product.objects.create(
+            product_name="Licua Premium",
+            brand="El Vecino",
+            price=250.00,
+        )
+        product.sub_categories.add(subcategory)
+
+        response = self.client.get(
+            "/api/reports/productos/",
+            {"tipo": "excel"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response["Content-Type"].startswith(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ))
+        self.assertIn(".xlsx", response["Content-Disposition"])
+        self.assertTrue(response.content.startswith(b"PK"))
+
+    def test_category_subcategory_excel_report_is_admin_only(self):
+        response = self.client.get(
+            "/api/reports/categorias-subcategorias/",
+            {"tipo": "excel"},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.client.force_authenticate(None)
+        anonymous = self.client.get(
+            "/api/reports/categorias-subcategorias/",
+            {"tipo": "excel"},
+        )
+        self.assertIn(anonymous.status_code, (401, 403))
+
+    def test_promotion_excel_report(self):
+        from django.utils import timezone
+        from apps.promotions.models import DiscountedPromotions
+        from datetime import timedelta
+
+        DiscountedPromotions.objects.create(
+            name="Promoción prueba",
+            description="Prueba de reporte",
+            discounted_type=DiscountedPromotions.PERCENTAGE,
+            discounted_value=10,
+            start_date=timezone.now(),
+            end_date=timezone.now() + timedelta(days=5),
+        )
+
+        response = self.client.get(
+            "/api/promotions/reports/promociones/",
+            {"tipo": "excel"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.content.startswith(b"PK"))
+
+
 class CatalogPDFExportTest(TestCase):
     """Pruebas automatizadas para el endpoint de exportación de catálogo en PDF."""
 
@@ -528,7 +622,9 @@ class CatalogPDFExportTest(TestCase):
         index_text = reader.pages[1].extract_text() or ""
         header_text = reader.pages[2].extract_text() or ""
         products_text = reader.pages[3].extract_text() or ""
+        self.assertIn("Guía de Productos", index_text)
         self.assertIn("Refrigeración", index_text)
+        self.assertIn("Pag. 3", index_text)
         self.assertIn("....", index_text)
         self.assertNotIn("Nevera elegida", index_text)
         self.assertIn("Refrigeración", header_text)
@@ -562,6 +658,47 @@ class CatalogPDFExportTest(TestCase):
     def test_export_pdf_rejects_invalid_catalog_options(self):
         response = self.client.get('/api/catalog/export-pdf/?include_prices=maybe')
         self.assertEqual(response.status_code, 400)
+
+    def test_export_pdf_subcategory_headers_use_category_template(self):
+        """La opción crea encabezados por subcategoría sobre el fondo de su categoría."""
+        import io
+        from pypdf import PdfReader
+        from apps.product.models import Category, SubCategory
+
+        category = Category.objects.create(category_name="Electrodomésticos")
+        neveras = SubCategory.objects.create(
+            category=category,
+            sub_category_name="Neveras"
+        )
+        licuadoras = SubCategory.objects.create(
+            category=category,
+            sub_category_name="Licuadoras"
+        )
+        nevera = Product.objects.create(product_name="Nevera Inteligente", price=100)
+        nevera.sub_categories.add(neveras)
+        licuadora = Product.objects.create(product_name="Licuadora Digital", price=50)
+        licuadora.sub_categories.add(licuadoras)
+
+        response = self.client.get(
+            '/api/catalog/export-pdf/?include_subcategory_headers=true'
+            f'&category_ids={category.id}'
+        )
+        self.assertEqual(response.status_code, 200)
+        reader = PdfReader(io.BytesIO(response.content))
+        self.assertGreaterEqual(len(reader.pages), 6)
+
+        page_text = [page.extract_text() or "" for page in reader.pages]
+        combined_text = "\n".join(page_text)
+        self.assertIn("Neveras", combined_text)
+        self.assertIn("Licuadoras", combined_text)
+        self.assertIn("Nevera Inteligente", combined_text)
+        self.assertIn("Licuadora Digital", combined_text)
+
+        subcategory_header_pages = [
+            index for index, text in enumerate(page_text)
+            if "Neveras" in text or "Licuadoras" in text
+        ]
+        self.assertGreaterEqual(len(subcategory_header_pages), 2)
 
     def test_export_pdf_with_image_rendering(self):
         """Verifica que productos con imágenes no provoquen errores durante el renderizado ReportLab."""
@@ -705,21 +842,31 @@ class SubCategoryAPITest(TestCase):
 
     def setUp(self):
         from apps.product.models import Category, SubCategory
+        from apps.user.models import User
 
         self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username='subcategory-admin',
+            email='subcategory-admin@example.com',
+            password='test-password',
+        )
+        self.client.force_authenticate(self.admin)
         self.cat_fridge = Category.objects.create(category_name="Refrigeración")
         self.cat_tv = Category.objects.create(category_name="Televisores")
         self.subcat = SubCategory.objects.create(
             sub_category_name="Side by Side",
             description="Neveras de doble puerta",
+            category=self.cat_fridge,
         )
-        self.subcat.categories.add(self.cat_fridge)
 
     def test_list_and_filter_subcategories(self):
         from apps.product.models import SubCategory
 
-        sub_tv = SubCategory.objects.create(sub_category_name="OLED 4K", description="Pantallas OLED")
-        sub_tv.categories.add(self.cat_tv)
+        sub_tv = SubCategory.objects.create(
+            sub_category_name="OLED 4K",
+            description="Pantallas OLED",
+            category=self.cat_tv,
+        )
 
         res = self.client.get('/api/subcategories/')
         self.assertEqual(res.status_code, 200)
@@ -808,11 +955,21 @@ class ProductMissingEndpointsAndSearchTest(TestCase):
 
     def setUp(self):
         from apps.product.models import Category, SubCategory
+        from apps.user.models import User
 
         self.client = APIClient()
+        self.admin = User.objects.create_user(
+            username='product-admin',
+            email='product-admin@example.com',
+            password='test-password',
+        )
+        self.client.force_authenticate(self.admin)
         self.category = Category.objects.create(category_name='Cocina', description='Electrodomésticos')
-        self.subcategory = SubCategory.objects.create(sub_category_name='Freidoras', description='Sin aceite')
-        self.subcategory.categories.add(self.category)
+        self.subcategory = SubCategory.objects.create(
+            sub_category_name='Freidoras',
+            description='Sin aceite',
+            category=self.category,
+        )
         self.product = Product.objects.create(
             product_name='Fritura de Aire Black+Decker HF4004B 4.5L',
             brand='Black+Decker',
@@ -831,6 +988,43 @@ class ProductMissingEndpointsAndSearchTest(TestCase):
         buffer = io.BytesIO()
         Image.new('RGB', (4, 4), color=(255, 0, 0)).save(buffer, format='PNG')
         return SimpleUploadedFile(filename, buffer.getvalue(), content_type='image/png')
+
+    def test_public_catalog_actions_and_admin_mutations(self):
+        self.client.force_authenticate(None)
+
+        list_response = self.client.get('/api/products/')
+        self.assertEqual(list_response.status_code, 200)
+
+        view_response = self.client.post(f'/api/products/{self.product.id}/view/')
+        self.assertEqual(view_response.status_code, 200)
+
+        comment_response = self.client.post(
+            f'/api/products/{self.product.id}/reviews/',
+            {'comment': 'Muy buen producto'},
+            format='json',
+        )
+        self.assertEqual(comment_response.status_code, 201)
+
+        standalone_review = self.client.post(
+            '/api/product-reviews/',
+            {'product': self.product.id, 'comment': 'Producto recomendado'},
+            format='json',
+        )
+        self.assertEqual(standalone_review.status_code, 201)
+
+        anonymous_mutation = self.client.post(
+            '/api/categories/',
+            {'category_name': 'Sin permiso'},
+            format='json',
+        )
+        self.assertEqual(anonymous_mutation.status_code, 403)
+
+        update_review = self.client.patch(
+            f"/api/product-reviews/{standalone_review.json()['id']}/",
+            {'comment': 'Comentario editado'},
+            format='json',
+        )
+        self.assertEqual(update_review.status_code, 403)
 
     def test_product_search_regression_and_subcategory_filter(self):
         """GET /api/products/?search=... no debe fallar por el campo eliminado 'security'."""
@@ -1007,10 +1201,14 @@ class CatalogPaginationSearchAndMetadataTest(TestCase):
         self.client = APIClient()
         self.cat_electro = Category.objects.create(category_name='Electrodomésticos')
         self.cat_audio = Category.objects.create(category_name='Audio')
-        self.sub_freidoras = SubCategory.objects.create(sub_category_name='Freidoras')
-        self.sub_freidoras.categories.add(self.cat_electro)
-        self.sub_barras = SubCategory.objects.create(sub_category_name='Barras de Sonido')
-        self.sub_barras.categories.add(self.cat_audio)
+        self.sub_freidoras = SubCategory.objects.create(
+            sub_category_name='Freidoras',
+            category=self.cat_electro,
+        )
+        self.sub_barras = SubCategory.objects.create(
+            sub_category_name='Barras de Sonido',
+            category=self.cat_audio,
+        )
 
         for idx in range(14):
             prod = Product.objects.create(

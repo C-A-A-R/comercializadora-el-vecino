@@ -37,6 +37,8 @@ function normalizeProduct(p) {
 
   return {
     id: p.id,
+    sku: p.sku || p.barcode || p.model || (p.id ? `REF-${p.id}` : ''),
+    barcode: p.barcode || p.sku || '',
     name: p.product_name || p.name || 'Sin nombre',
     product_name: p.product_name || p.name || 'Sin nombre',
     brand: p.brand || '',
@@ -108,14 +110,19 @@ export const ProductService = {
   async save(data) {
     const payload = {
       product_name: data.name || data.product_name,
+      sku: data.sku || data.barcode || '',
+      barcode: data.barcode || data.sku || '',
       brand: data.brand || '',
       capacity: data.capacity || data.model || '',
       voltage: data.voltage || '110V',
-      price: data.price !== undefined
-        ? Number(data.price)
+      subcategory: data.subcategory || '',
+      price: data.price !== undefined 
+        ? Number(data.price) 
         : (data.price_usd ? Number(data.price_usd) * 4200 : 0),
       description: data.description || '',
-      is_feature_product: Boolean(data.is_featured ?? data.is_feature_product)
+      is_feature_product: Boolean(data.is_featured ?? data.is_feature_product),
+      is_active: Boolean(data.is_active ?? true),
+      stock: Number(data.stock ?? 10)
     };
 
     if (Array.isArray(data.sub_categories) && data.sub_categories.length > 0) {
@@ -124,9 +131,20 @@ export const ProductService = {
       payload.sub_categories = [parseInt(data.sub_category_id, 10)];
     }
 
+    let requestBody = payload;
+    if (data.imageFile instanceof File) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (Array.isArray(value)) value.forEach(item => formData.append(key, String(item)));
+        else if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      formData.append('product_image', data.imageFile);
+      requestBody = formData;
+    }
+
     const savedProduct = data.id
-      ? await api.patch(`/products/${data.id}/`, payload)
-      : await api.post('/products/', payload);
+      ? await api.patch(`/products/${data.id}/`, requestBody)
+      : await api.post('/products/', requestBody);
 
     const productId = savedProduct?.id || data.id;
 

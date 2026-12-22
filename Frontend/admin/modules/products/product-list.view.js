@@ -162,17 +162,11 @@ export const ProductListView = {
         label: 'Categoría & Subcategoría', 
         render: (val, row) => {
           const catName = val?.name || row.category_name || (row.categories_detail && row.categories_detail[0]?.category_name) || '-';
-          const subNames = Array.isArray(row.sub_categories_detail) && row.sub_categories_detail.length > 0
-            ? row.sub_categories_detail.map(s => s.sub_category_name).filter(Boolean)
-            : (row.subcategory ? row.subcategory.split(',').map(s => s.trim()).filter(Boolean) : []);
+          const subcat = row.subcategory || '';
           return `
             <div class="space-y-1">
               <span class="px-2.5 py-1 bg-slate-surface border border-slate-border rounded-md text-xs font-semibold text-gray-700 block w-max">${catName}</span>
-              <div class="flex flex-wrap gap-1">
-                ${subNames.length > 0
-                  ? subNames.map(sub => `<span class="px-2 py-0.5 bg-blue-50/70 border border-blue-200/60 rounded text-[11px] font-medium text-electric-blue inline-block w-max">${sub}</span>`).join('')
-                  : '<span class="text-[11px] text-gray-400 italic">Sin subcategoría</span>'}
-              </div>
+              ${subcat ? `<span class="px-2 py-0.5 bg-blue-50/70 border border-blue-200/60 rounded text-[11px] font-medium text-electric-blue block w-max">${subcat}</span>` : ''}
             </div>
           `;
         }
@@ -264,7 +258,6 @@ export const ProductListView = {
         <div id="product-table-container">
           ${tableComponent.render()}
         </div>
-
         <div id="product-pagination-container">
           ${this.renderPagination()}
         </div>
@@ -294,17 +287,28 @@ export const ProductListView = {
     const container = document.getElementById('product-table-container');
     const paginationContainer = document.getElementById('product-pagination-container');
     const clearBtn = document.getElementById('product-search-clear');
+    const searchInput = document.getElementById('product-search-input');
+    const categorySelect = document.getElementById('product-category-filter');
+
+    const query = (searchInput?.value || '').toLowerCase().trim();
+    const category = categorySelect?.value || '';
 
     if (clearBtn) {
-      clearBtn.classList.toggle('hidden', !this.searchQuery);
+      if (query.length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
     }
+
+    this.searchQuery = query;
+    this.selectedCategory = category;
 
     try {
       await this.fetchPage(page);
-    } catch (err) {
-      console.error('[ProductListView] Error cargando página:', err);
-      Toast.show('Error al cargar productos del servidor', 'error');
-      return;
+    } catch (error) {
+      console.error('[ProductListView] Error al cargar página de productos:', error);
+      this.products = [];
     }
 
     if (container) {
@@ -314,7 +318,7 @@ export const ProductListView = {
             <span class="material-symbols-outlined text-4xl text-gray-300 block mb-2">search_off</span>
             <p class="font-display font-bold text-gray-700 text-base">No se encontraron productos coincidentes</p>
             <p class="text-xs text-gray-400 mt-1">Pruebe ajustando el término de búsqueda o seleccionando otra categoría.</p>
-            <button id="btn-reset-filter" class="mt-4 px-3 py-1.5 text-xs font-semibold text-electric-blue bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition cursor-pointer">
+            <button id="btn-reset-filter" class="mt-4 px-3 py-1.5 text-xs font-semibold text-electric-blue bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition">
               Restablecer filtros
             </button>
           </div>
@@ -438,6 +442,84 @@ export const ProductListView = {
                 </div>
               `).join('')}
             </div>
+          </div>
+        ` : ''}
+
+        <div class="pt-4 border-t border-slate-border flex justify-between items-center">
+          <button type="button" id="btn-close-modal-detail" class="px-4 py-2 text-xs font-bold border border-slate-border text-gray-600 rounded-lg hover:bg-slate-100 transition">
+            Cerrar
+          </button>
+          <a href="#/products/edit/${prod.id}" onclick="document.getElementById('modal-product-detail')?.close()" class="px-5 py-2 text-xs font-bold bg-electric-blue text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-1.5 shadow-sm">
+            <span class="material-symbols-outlined text-sm">edit</span>
+            <span>Editar este Producto</span>
+          </a>
+        </div>
+      </div>
+    `;
+
+    modal.showModal();
+    document.getElementById('btn-close-product-detail')?.addEventListener('click', () => modal.close());
+    document.getElementById('btn-close-modal-detail')?.addEventListener('click', () => modal.close());
+  },
+
+  showProductDetailModal(prod) {
+    const modal = document.getElementById('modal-product-detail');
+    const modalBody = document.getElementById('product-detail-modal-body');
+    if (!modal || !modalBody || !prod) return;
+
+    const imgUrl = (prod.images && prod.images[0]?.image) || prod.product_image || 'https://via.placeholder.com/200';
+    const catName = prod.category?.name || prod.category_name || '-';
+    const subcat = prod.subcategory || 'General';
+    const priceUsd = prod.price_usd ? `$${Number(prod.price_usd).toFixed(2)} USD` : 'A consultar';
+    const priceCop = prod.price ? `$${Number(prod.price).toLocaleString('es-CO')} COP` : '';
+
+    modalBody.innerHTML = `
+      <div class="space-y-6">
+        <div class="flex flex-col sm:flex-row gap-5 items-start">
+          <img src="${imgUrl}" alt="${prod.name}" class="w-full sm:w-44 h-44 object-cover rounded-xl border border-slate-border flex-shrink-0 shadow-sm" />
+          <div class="space-y-2 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-electric-blue border border-blue-200">${catName}</span>
+              ${subcat ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">${subcat}</span>` : ''}
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${prod.is_active !== false ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}">
+                ${prod.is_active !== false ? 'Visible en catálogo' : 'Oculto'}
+              </span>
+            </div>
+            <h2 class="text-xl font-bold text-deep-obsidian leading-tight">${prod.name}</h2>
+            <p class="text-xs text-gray-500 font-medium">Marca: <strong class="text-gray-800">${prod.brand || 'El Vecino'}</strong> ${prod.model ? `| Modelo: <strong class="text-gray-800">${prod.model}</strong>` : ''}</p>
+            <div class="pt-2">
+              <span class="text-xs text-gray-400 uppercase font-semibold tracking-wider block">Precio Referencial</span>
+              <span class="text-2xl font-black text-electric-blue">${priceUsd}</span>
+              ${priceCop ? `<span class="text-xs text-gray-500 ml-2">(${priceCop})</span>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-border text-xs">
+          <div>
+            <span class="text-gray-400 block font-semibold">Voltaje:</span>
+            <span class="font-bold text-gray-800">${prod.voltage || '110V'}</span>
+          </div>
+          <div>
+            <span class="text-gray-400 block font-semibold">Capacidad:</span>
+            <span class="font-bold text-gray-800">${prod.capacity || prod.model || 'N/A'}</span>
+          </div>
+          <div>
+            <span class="text-gray-400 block font-semibold">Stock:</span>
+            <span class="font-bold text-gray-800">${prod.stock ?? 10} unds</span>
+          </div>
+          <div>
+            <span class="text-gray-400 block font-semibold">Total Vistas:</span>
+            <span class="font-bold text-electric-blue">${Number(prod.total_views || 0).toLocaleString()}</span>
+          </div>
+        </div>
+
+        ${prod.description ? `
+          <div class="space-y-1">
+            <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider">Descripción Comercial</h4>
+            <p class="text-xs text-gray-600 bg-white p-3 rounded-lg border border-slate-border leading-relaxed">
+              ${prod.description}
+            </p>
           </div>
         ` : ''}
 

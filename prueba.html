@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Test Exportador PDF — Catálogo El Vecino</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --cyan: #06b6d4;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(6, 182, 212, 0.15);
+      color: var(--cyan);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      font-weight: 700;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      flex: 1;
+      min-height: calc(100vh - 58px);
+    }
+
+    @media (max-width: 960px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .viewer-pane {
+        min-height: 75vh;
+      }
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--panel-light);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--cyan);
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--cyan);
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 6px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .mode-panel { display: none; margin-top: 12px; }
+    .mode-panel.active { display: block; }
+
+    .checklist {
+      max-height: 150px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px;
+      margin-bottom: 8px;
+      font-size: 0.82rem;
+    }
+
+    .checklist-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 2px;
+      cursor: pointer;
+    }
+
+    .switches {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .switch-label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.8rem;
+      color: var(--text);
+      cursor: pointer;
+      background: var(--bg);
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: 0.15s;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: var(--panel-light);
+      color: var(--text);
+      border: 1px solid var(--border);
+      width: auto;
+      padding: 7px 12px;
+      font-size: 0.8rem;
+    }
+    .btn-secondary:hover { border-color: var(--cyan); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .metric-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .metric-val {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-lbl {
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .url-preview {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      word-break: break-all;
+      color: #cbd5e1;
+      margin-top: 8px;
+    }
+
+    .viewer-pane {
+      display: flex;
+      flex-direction: column;
+      background: #090d16;
+    }
+
+    .viewer-toolbar {
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-text {
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+
+    .status-ok { color: var(--success); font-weight: 700; }
+    .status-err { color: var(--danger); font-weight: 700; }
+    .status-run { color: var(--warning); font-weight: 700; }
+
+    iframe {
+      width: 100%;
+      flex: 1;
+      border: none;
+      background: #1e293b;
+    }
+
+    .empty-viewer {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      text-align: center;
+      padding: 24px;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.76rem;
+    }
+
+    .history-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>
+      <span>📄 Banco de Pruebas — ExportCatalogPDFAPIView</span>
+      <span class="badge">PDF Benchmark & Preview</span>
+    </h1>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input type="text" id="baseUrlInput" value="http://localhost:8000/api/catalog/export-pdf/" style="width: 330px;" title="Ruta del endpoint de exportación PDF" />
+      <button type="button" class="btn btn-secondary" id="reloadListsBtn" title="Recargar listas de categorías y productos desde la API">↻ Cargar Catálogo</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- PANEL DE CONFIGURACIÓN -->
+    <aside class="sidebar">
+
+      <!-- 1. MODO DE EXPORTACIÓN -->
+      <div class="card">
+        <h2>1. Alcance de la Exportación</h2>
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-mode="all">Completo</button>
+          <button type="button" class="tab-btn" data-mode="categories">Por Categorías</button>
+          <button type="button" class="tab-btn" data-mode="products">Por Productos</button>
+        </div>
+
+        <!-- Modo Completo -->
+        <div class="mode-panel active" id="mode-all">
+          <p style="font-size: 0.8rem; color: var(--muted); margin: 0;">
+            Exporta todo el catálogo activo sin filtrar por IDs específicos (puedes combinar con los filtros opcionales de abajo).
+          </p>
+        </div>
+
+        <!-- Modo Por Categorías -->
+        <div class="mode-panel" id="mode-categories">
+          <label>Selecciona categorías (desde API):</label>
+          <div class="checklist" id="categoriesChecklist">
+            <span style="color: var(--muted);">Cargando categorías...</span>
+          </div>
+          <label for="categoryIdsInput">O ingresa <code>category_ids</code> manuales (ej: 1,2,5):</label>
+          <input type="text" id="categoryIdsInput" placeholder="1, 2, 3" />
+
+          <div style="margin-top: 8px;">
+            <label for="excludeCategoryIdsInput">Excluir categorías (<code>exclude_category_ids</code>):</label>
+            <input type="text" id="excludeCategoryIdsInput" placeholder="Opcional: ej. 9, 10" />
+          </div>
+        </div>
+
+        <!-- Modo Por Productos -->
+        <div class="mode-panel" id="mode-products">
+          <label>Selecciona productos (desde API):</label>
+          <div class="checklist" id="productsChecklist">
+            <span style="color: var(--muted);">Cargando productos...</span>
+          </div>
+          <label for="productIdsInput">O ingresa <code>product_ids</code> manuales (ej: 10,14,22):</label>
+          <input type="text" id="productIdsInput" placeholder="10, 14, 22" />
+        </div>
+      </div>
+
+      <!-- 2. OPCIONES VISUALES DEL PDF -->
+      <div class="card">
+        <h2>2. Opciones del Documento</h2>
+        <div class="switches">
+          <label class="switch-label">
+            <input type="checkbox" id="includePrices" />
+            <span>Incluir precios</span>
+          </label>
+          <label class="switch-label">
+            <input type="checkbox" id="includeIndex" checked />
+            <span>Incluir índice</span>
+          </label>
+          <label class="switch-label" style="grid-column: 1 / -1;">
+            <input type="checkbox" id="includeCategoryHeaders" checked />
+            <span>Encabezados por categoría</span>
+          </label>
+        </div>
+
+        <div class="grid-2" style="margin-top: 10px;">
+          <div>
+            <label for="orderingSelect">Ordenamiento</label>
+            <select id="orderingSelect">
+              <option value="-ranking_score">-ranking_score (Default)</option>
+              <option value="ranking_score">ranking_score</option>
+              <option value="product_name">product_name (A-Z)</option>
+              <option value="-product_name">-product_name (Z-A)</option>
+              <option value="price">price (Menor a mayor)</option>
+              <option value="-price">-price (Mayor a menor)</option>
+              <option value="-created_at">-created_at (Más nuevos)</option>
+              <option value="-total_views">-total_views</option>
+            </select>
+          </div>
+          <div>
+            <label for="featuredSelect">Destacados</label>
+            <select id="featuredSelect">
+              <option value="">Todos</option>
+              <option value="true">Solo destacados</option>
+              <option value="false">No destacados</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 8px;">
+          <div>
+            <label for="brandInput">Marca (<code>brand</code>)</label>
+            <input type="text" id="brandInput" placeholder="Ej. Noga, Sony..." />
+          </div>
+          <div>
+            <label for="searchInput">Búsqueda (<code>q</code>)</label>
+            <input type="text" id="searchInput" placeholder="Nombre o desc..." />
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 8px;">
+          <div>
+            <label for="minPriceInput">Precio mín.</label>
+            <input type="number" id="minPriceInput" step="0.01" placeholder="0.00" />
+          </div>
+          <div>
+            <label for="maxPriceInput">Precio máx.</label>
+            <input type="number" id="maxPriceInput" step="0.01" placeholder="9999.00" />
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTÓN DE EJECUCIÓN -->
+      <button type="button" class="btn btn-primary" id="generateBtn">
+        ▶ Generar y Previsualizar PDF
+      </button>
+
+      <!-- 3. MÉTRICAS DE RENDIMIENTO -->
+      <div class="card">
+        <h2>3. Rendimiento de la Prueba</h2>
+        <div class="metrics">
+          <div class="metric-box">
+            <div class="metric-val" id="durationMetric">0.00 s</div>
+            <div class="metric-lbl">Duración total</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" id="sizeMetric">—</div>
+            <div class="metric-lbl">Peso del PDF</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" id="statusMetric">—</div>
+            <div class="metric-lbl">HTTP Status</div>
+          </div>
+        </div>
+        <div class="url-preview" id="urlPreview"></div>
+      </div>
+
+      <!-- 4. HISTORIAL DE PRUEBAS -->
+      <div class="card">
+        <h2>4. Historial de Tiempos</h2>
+        <div class="history-list" id="historyList">
+          <span style="color: var(--muted);">Aún no se han ejecutado pruebas.</span>
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- VISOR DEL PDF -->
+    <section class="viewer-pane">
+      <div class="viewer-toolbar">
+        <span class="status-text" id="viewerStatus">Listo para generar el PDF de prueba.</span>
+        <div style="display:flex; gap:8px;">
+          <a id="openTabBtn" class="btn btn-secondary" target="_blank" rel="noopener" style="display:none; text-decoration:none;">↗ Abrir en pestaña</a>
+          <a id="downloadBtn" class="btn btn-secondary" download="catalogo_el_vecino.pdf" style="display:none; text-decoration:none; background: var(--success); color:#052e16; border:none;">⬇ Descargar PDF</a>
+        </div>
+      </div>
+
+      <div class="empty-viewer" id="emptyViewer">
+        <div style="font-size: 3rem; margin-bottom: 10px;">📑</div>
+        <h3 style="margin: 0 0 6px; color: var(--text);">Sin vista previa activa</h3>
+        <p style="margin: 0; max-width: 420px; font-size: 0.88rem;">
+          Elige <strong>Completo</strong>, <strong>Por Categorías</strong> o <strong>Por Productos</strong> en el panel izquierdo y haz clic en <strong>Generar y Previsualizar PDF</strong> para medir el tiempo de respuesta e inspeccionar el diseño.
+        </p>
+      </div>
+
+      <iframe id="pdfFrame" title="Vista previa del catálogo PDF" style="display:none;"></iframe>
+    </section>
+  </main>
+
+  <script>
+    let currentMode = 'all';
+    let currentBlobUrl = null;
+    let timerInterval = null;
+    const testHistory = [];
+
+    // Cambiar pestañas de modo
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.mode-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        currentMode = btn.dataset.mode;
+        document.getElementById(`mode-${currentMode}`).classList.add('active');
+        updateUrlPreview();
+      });
+    });
+
+    // Construir la URL con todos los query params soportados por ExportCatalogPDFAPIView
+    function buildExportUrl() {
+      const base = document.getElementById('baseUrlInput').value.trim() || 'http://localhost:8000/api/catalog/export-pdf/';
+      const url = new URL(base);
+
+      if (currentMode === 'categories') {
+        const checkedCats = [...document.querySelectorAll('input[name="cat_chk"]:checked')].map(el => el.value);
+        const manualCats = document.getElementById('categoryIdsInput').value
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        const allCatIds = [...new Set([...checkedCats, ...manualCats])];
+        if (allCatIds.length > 0) {
+          url.searchParams.set('category_ids', allCatIds.join(','));
+        }
+
+        const excluded = document.getElementById('excludeCategoryIdsInput').value
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (excluded.length > 0) {
+          url.searchParams.set('exclude_category_ids', excluded.join(','));
+        }
+      }
+
+      if (currentMode === 'products') {
+        const checkedProds = [...document.querySelectorAll('input[name="prod_chk"]:checked')].map(el => el.value);
+        const manualProds = document.getElementById('productIdsInput').value
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        const allProdIds = [...new Set([...checkedProds, ...manualProds])];
+        if (allProdIds.length > 0) {
+          url.searchParams.set('product_ids', allProdIds.join(','));
+        }
+      }
+
+      // Opciones booleanas
+      url.searchParams.set('include_prices', document.getElementById('includePrices').checked);
+      url.searchParams.set('include_index', document.getElementById('includeIndex').checked);
+      url.searchParams.set('include_category_headers', document.getElementById('includeCategoryHeaders').checked);
+
+      // Filtros adicionales
+      const ordering = document.getElementById('orderingSelect').value;
+      if (ordering) url.searchParams.set('ordering', ordering);
+
+      const featured = document.getElementById('featuredSelect').value;
+      if (featured) url.searchParams.set('is_featured', featured);
+
+      const brand = document.getElementById('brandInput').value.trim();
+      if (brand) url.searchParams.set('brand', brand);
+
+      const search = document.getElementById('searchInput').value.trim();
+      if (search) url.searchParams.set('search', search);
+
+      const minPrice = document.getElementById('minPriceInput').value.trim();
+      if (minPrice) url.searchParams.set('min_price', minPrice);
+
+      const maxPrice = document.getElementById('maxPriceInput').value.trim();
+      if (maxPrice) url.searchParams.set('max_price', maxPrice);
+
+      return url.toString();
+    }
+
+    function updateUrlPreview() {
+      try {
+        document.getElementById('urlPreview').textContent = buildExportUrl();
+      } catch (e) {
+        document.getElementById('urlPreview').textContent = 'URL base inválida';
+      }
+    }
+
+    // Actualizar vista previa de URL en tiempo real
+    document.querySelectorAll('input, select').forEach(el => {
+      el.addEventListener('input', updateUrlPreview);
+      el.addEventListener('change', updateUrlPreview);
+    });
+
+    // Intentar poblar listas de categorías y productos desde el backend local
+    async function loadCatalogEntities() {
+      const base = document.getElementById('baseUrlInput').value.trim();
+      let origin = 'http://localhost:8000';
+      try { origin = new URL(base).origin; } catch {}
+
+      const catBox = document.getElementById('categoriesChecklist');
+      const prodBox = document.getElementById('productsChecklist');
+
+      // Cargar categorías
+      try {
+        const res = await fetch(`${origin}/api/categories/`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : (data.results || []);
+        if (list.length === 0) {
+          catBox.innerHTML = '<span style="color:var(--muted);">No se encontraron categorías.</span>';
+        } else {
+          catBox.innerHTML = list.map(c => `
+            <label class="checklist-item">
+              <input type="checkbox" name="cat_chk" value="${c.id}" onchange="updateUrlPreview()" />
+              <span><strong>#${c.id}</strong> — ${c.category_name || c.name || 'Categoría'}</span>
+            </label>
+          `).join('');
+        }
+      } catch (err) {
+        catBox.innerHTML = `<span style="color:var(--muted);">No se pudo cargar /api/categories/ (${err.message}). Usa el campo manual.</span>`;
+      }
+
+      // Cargar productos
+      try {
+        const res = await fetch(`${origin}/api/products/`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : (data.results || []);
+        if (list.length === 0) {
+          prodBox.innerHTML = '<span style="color:var(--muted);">No se encontraron productos.</span>';
+        } else {
+          prodBox.innerHTML = list.map(p => `
+            <label class="checklist-item">
+              <input type="checkbox" name="prod_chk" value="${p.id}" onchange="updateUrlPreview()" />
+              <span><strong>#${p.id}</strong> — ${p.product_name || p.name || 'Producto'}</span>
+            </label>
+          `).join('');
+        }
+      } catch (err) {
+        prodBox.innerHTML = `<span style="color:var(--muted);">No se pudo cargar /api/products/ (${err.message}). Usa el campo manual.</span>`;
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return `${(bytes / Math.pow(k, i)).toFixed(2)} ${sizes[i]}`;
+    }
+
+    function renderHistory() {
+      const box = document.getElementById('historyList');
+      if (testHistory.length === 0) return;
+      box.innerHTML = testHistory.map(item => `
+        <div class="history-item">
+          <div>
+            <strong>${item.modeLabel}</strong>
+            <div style="color:var(--muted); font-size:0.7rem;">${item.time} · ${item.size}</div>
+          </div>
+          <span style="color:${item.ok ? 'var(--success)' : 'var(--danger)'}; font-weight:800;">
+            ${item.duration}
+          </span>
+        </div>
+      `).join('');
+    }
+
+    // Generar PDF y medir duración exacta
+    async function runPdfExportTest() {
+      const btn = document.getElementById('generateBtn');
+      const statusEl = document.getElementById('viewerStatus');
+      const durationEl = document.getElementById('durationMetric');
+      const sizeEl = document.getElementById('sizeMetric');
+      const httpStatusEl = document.getElementById('statusMetric');
+      const frame = document.getElementById('pdfFrame');
+      const emptyViewer = document.getElementById('emptyViewer');
+      const downloadBtn = document.getElementById('downloadBtn');
+      const openTabBtn = document.getElementById('openTabBtn');
+
+      const requestUrl = buildExportUrl();
+      updateUrlPreview();
+
+      btn.disabled = true;
+      btn.textContent = '⏳ Generando PDF...';
+      statusEl.className = 'status-text status-run';
+      statusEl.textContent = 'Solicitando PDF al servidor y midiendo tiempo...';
+      sizeEl.textContent = '—';
+      httpStatusEl.textContent = '...';
+
+      const startTime = performance.now();
+      timerInterval = setInterval(() => {
+        const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+        durationEl.textContent = `${elapsed} s`;
+      }, 50);
+
+      try {
+        const response = await fetch(requestUrl, {
+            method: 'GET',
+            headers: { 'Accept': '*/*' }
+        });
+
+        const endTime = performance.now();
+        clearInterval(timerInterval);
+
+        const totalSeconds = ((endTime - startTime) / 1000).toFixed(2);
+        const totalMs = Math.round(endTime - startTime);
+        durationEl.textContent = `${totalSeconds} s`;
+        httpStatusEl.textContent = response.status;
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error(`HTTP ${response.status}: ${errText.slice(0, 200)}`);
+        }
+
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        const blob = await response.blob();
+        const headerBytes = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
+        const signature = String.fromCharCode(...headerBytes);
+
+        if (!contentType.includes('application/pdf') && signature !== '%PDF-') {
+        throw new Error(`El servidor no devolvió un PDF (Content-Type: ${contentType || 'desconocido'})`);
+        }
+
+        // const blob = await response.blob();
+        const sizeFormatted = formatBytes(blob.size);
+        sizeEl.textContent = sizeFormatted;
+
+        if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+        currentBlobUrl = URL.createObjectURL(blob);
+
+        // Mostrar PDF en el iframe
+        emptyViewer.style.display = 'none';
+        frame.style.display = 'block';
+        frame.src = currentBlobUrl;
+
+        // Habilitar descarga y apertura en pestaña
+        downloadBtn.href = currentBlobUrl;
+        downloadBtn.style.display = 'inline-flex';
+        openTabBtn.href = currentBlobUrl;
+        openTabBtn.style.display = 'inline-flex';
+
+        statusEl.className = 'status-text status-ok';
+        statusEl.textContent = `✔ PDF generado correctamente en ${totalSeconds} s (${totalMs} ms) — Tamaño: ${sizeFormatted}`;
+
+        const modeLabels = { all: 'Completo', categories: 'Categorías', products: 'Productos' };
+        testHistory.unshift({
+          modeLabel: modeLabels[currentMode],
+          duration: `${totalSeconds} s`,
+          size: sizeFormatted,
+          time: new Date().toLocaleTimeString(),
+          ok: true
+        });
+        renderHistory();
+
+      } catch (error) {
+        clearInterval(timerInterval);
+        const failSeconds = ((performance.now() - startTime) / 1000).toFixed(2);
+        durationEl.textContent = `${failSeconds} s`;
+        statusEl.className = 'status-text status-err';
+        statusEl.textContent = `✖ Error al exportar PDF: ${error.message}`;
+
+        const modeLabels = { all: 'Completo', categories: 'Categorías', products: 'Productos' };
+        testHistory.unshift({
+          modeLabel: `${modeLabels[currentMode]} (Error)`,
+          duration: `${failSeconds} s`,
+          size: '0 B',
+          time: new Date().toLocaleTimeString(),
+          ok: false
+        });
+        renderHistory();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '▶ Generar y Previsualizar PDF';
+      }
+    }
+
+    document.getElementById('generateBtn').addEventListener('click', runPdfExportTest);
+    document.getElementById('reloadListsBtn').addEventListener('click', loadCatalogEntities);
+
+    // Inicialización
+    updateUrlPreview();
+    loadCatalogEntities();
+  </script>
+</body>
+</html>

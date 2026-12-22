@@ -4,8 +4,6 @@ import { Toast } from '../../components/ui/Toast.js';
 
 export const ProductFormView = {
   categories: [],
-  subcategories: [],
-  deletedFeatureIds: [],
   currentProduct: null,
   
   // Helper para leer archivo como Base64 (para enviar en JSON)
@@ -38,6 +36,8 @@ export const ProductFormView = {
     this.deletedFeatureIds = [];
     let product = {
       name: '',
+      sku: '',
+      barcode: '',
       description: '',
       price_usd: '',
       stock: 10,
@@ -46,13 +46,12 @@ export const ProductFormView = {
       voltage: '110V',
       capacity: '',
       category_id: '',
-      sub_category_id: '',
       subcategory: '',
       is_active: true,
       features: []
     };
 
-    // Cargar todas las categorías y subcategorías reales del backend
+    // Cargar categorías del backend sin mock
     try {
       const [allCats, allSubcats] = await Promise.all([
         CategoryService.listAllCategories(),
@@ -83,10 +82,9 @@ export const ProductFormView = {
           product = {
             ...product,
             ...data,
-            category_id: derivedCatId,
-            sub_category_id: derivedSubId,
+            category_id: data.category?.id || (data.categories && data.categories[0]) || '',
             subcategory: data.subcategory || '',
-            features: Array.isArray(data.features) ? data.features : []
+            features: data.features || data.specs || []
           };
         }
       } catch (err) {
@@ -141,7 +139,7 @@ export const ProductFormView = {
               <input type="text" id="prod-name" required value="${product.name || product.product_name || ''}" class="w-full px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none" placeholder="Ej. Nevera Samsung 200L No Frost">
             </div>
             
-            <!-- Categoría con buscador select y botón para crear nueva categoría en Modal -->
+            <!-- Categoría con botón para crear nueva categoría en Modal -->
             <div>
               <div class="flex items-center justify-between mb-1">
                 <label class="block text-xs font-semibold text-gray-700 uppercase">Categoría *</label>
@@ -150,46 +148,25 @@ export const ProductFormView = {
                   <span>+ Nueva Categoría</span>
                 </button>
               </div>
-              <div class="relative" id="category-combobox">
-                <input type="hidden" id="prod-category" value="${currentCatId}">
-                <div class="relative">
-                  <input
-                    type="text"
-                    id="prod-category-search"
-                    autocomplete="off"
-                    required
-                    value="${String(currentCatName || '').replace(/"/g, '&quot;')}"
-                    placeholder="Escriba para buscar categoría..."
-                    class="w-full px-3 py-2 pr-8 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none bg-white"
-                  >
-                  <span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-lg pointer-events-none">search</span>
-                </div>
-                <div id="prod-category-dropdown" class="hidden absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-border rounded-lg shadow-lg z-30 divide-y divide-slate-100"></div>
-              </div>
+              <select id="prod-category" required class="w-full px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none bg-white">
+                <option value="">-- Seleccione una categoría --</option>
+                ${this.categories.map(cat => `
+                  <option value="${cat.id}" ${String(cat.id) === String(currentCatId) ? 'selected' : ''}>
+                    ${cat.name || cat.category_name}
+                  </option>
+                `).join('')}
+              </select>
             </div>
 
-            <!-- Subcategoría reactiva con buscador select -->
+            <!-- Subcategoría reactiva a la categoría seleccionada -->
             <div>
               <div class="flex items-center justify-between mb-1">
-                <label class="block text-xs font-semibold text-gray-700 uppercase">Subcategoría *</label>
+                <label class="block text-xs font-semibold text-gray-700 uppercase">Subcategoría</label>
                 <span class="text-[10px] text-gray-400">Tipo de producto</span>
               </div>
-              <div class="relative" id="subcategory-combobox">
-                <input type="hidden" id="prod-subcategory" value="${currentSubId}">
-                <div class="relative">
-                  <input
-                    type="text"
-                    id="prod-subcategory-search"
-                    autocomplete="off"
-                    required
-                    value="${String(currentSubName || '').replace(/"/g, '&quot;')}"
-                    placeholder="Escriba para buscar subcategoría..."
-                    class="w-full px-3 py-2 pr-8 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none bg-white"
-                  >
-                  <span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-lg pointer-events-none">search</span>
-                </div>
-                <div id="prod-subcategory-dropdown" class="hidden absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-border rounded-lg shadow-lg z-30 divide-y divide-slate-100"></div>
-              </div>
+              <select id="prod-subcategory" class="w-full px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none bg-white">
+                <option value="">-- Seleccionar subcategoría --</option>
+              </select>
             </div>
             
             <div>
@@ -314,121 +291,52 @@ export const ProductFormView = {
     `;
   },
 
-  setupSearchableSelect({ hiddenInput, searchInput, dropdown, getOptions, onSelect }) {
-    if (!hiddenInput || !searchInput || !dropdown) return;
+  updateSubcategoriesDropdown(categoryId, selectedSubcategory = '') {
+    const subcatSelect = document.getElementById('prod-subcategory');
+    if (!subcatSelect) return;
 
-    const normalizeText = (str) => String(str || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
+    subcatSelect.innerHTML = '<option value="">-- Seleccionar subcategoría --</option>';
+    if (!categoryId) return;
 
-    const renderOptions = (filterText = '') => {
-      const q = normalizeText(filterText.trim());
-      const options = getOptions();
-      const filtered = q
-        ? options.filter(opt => normalizeText(opt.label).includes(q))
-        : options;
+    const cat = this.categories.find(c => String(c.id) === String(categoryId));
+    if (cat && Array.isArray(cat.tags) && cat.tags.length > 0) {
+      cat.tags.forEach(tag => {
+        const opt = document.createElement('option');
+        opt.value = tag;
+        opt.textContent = tag;
+        if (selectedSubcategory && (tag.toLowerCase() === selectedSubcategory.toLowerCase())) {
+          opt.selected = true;
+        }
+        subcatSelect.appendChild(opt);
+      });
+    }
 
-      if (filtered.length === 0) {
-        dropdown.innerHTML = '<div class="px-3 py-2.5 text-xs text-gray-400 italic">No se encontraron coincidencias</div>';
-      } else {
-        dropdown.innerHTML = filtered.map(opt => {
-          const isSelected = String(opt.value) === String(hiddenInput.value);
-          return `
-            <button
-              type="button"
-              data-value="${opt.value}"
-              data-label="${String(opt.label).replace(/"/g, '&quot;')}"
-              class="combobox-option w-full text-left px-3 py-2 text-sm hover:bg-blue-50 transition flex items-center justify-between cursor-pointer ${isSelected ? 'bg-blue-50/80 text-electric-blue font-semibold' : 'text-gray-700'}"
-            >
-              <span>${opt.label}</span>
-              ${opt.hint ? `<span class="text-[11px] text-gray-400">${opt.hint}</span>` : ''}
-            </button>
-          `;
-        }).join('');
-      }
-      dropdown.classList.remove('hidden');
-    };
-
-    searchInput.addEventListener('focus', () => {
-      renderOptions('');
-    });
-
-    searchInput.addEventListener('input', () => {
-      hiddenInput.value = '';
-      renderOptions(searchInput.value);
-    });
-
-    dropdown.addEventListener('mousedown', (e) => {
-      const btn = e.target.closest('.combobox-option');
-      if (!btn) return;
-      e.preventDefault();
-      const value = btn.dataset.value;
-      const label = btn.dataset.label;
-      hiddenInput.value = value;
-      searchInput.value = label;
-      dropdown.classList.add('hidden');
-      if (typeof onSelect === 'function') onSelect({ value, label });
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) {
-        dropdown.classList.add('hidden');
-      }
-    });
+    // Si tiene una subcategoría guardada que no está en los tags, agregarla
+    if (selectedSubcategory && !Array.from(subcatSelect.options).some(o => o.value.toLowerCase() === selectedSubcategory.toLowerCase())) {
+      const customOpt = document.createElement('option');
+      customOpt.value = selectedSubcategory;
+      customOpt.textContent = selectedSubcategory;
+      customOpt.selected = true;
+      subcatSelect.appendChild(customOpt);
+    }
   },
 
   bindEvents() {
     const form = document.getElementById('product-form');
     if (!form) return;
 
-    const catHidden = document.getElementById('prod-category');
-    const catSearch = document.getElementById('prod-category-search');
-    const catDropdown = document.getElementById('prod-category-dropdown');
+    const catSelect = document.getElementById('prod-category');
+    const initialCatId = catSelect ? catSelect.value : '';
+    const initialSubcat = this.currentProduct?.subcategory || '';
 
-    const subcatHidden = document.getElementById('prod-subcategory');
-    const subcatSearch = document.getElementById('prod-subcategory-search');
-    const subcatDropdown = document.getElementById('prod-subcategory-dropdown');
+    // Poblar subcategorías iniciales
+    if (initialCatId) {
+      this.updateSubcategoriesDropdown(initialCatId, initialSubcat);
+    }
 
-    this.setupSearchableSelect({
-      hiddenInput: catHidden,
-      searchInput: catSearch,
-      dropdown: catDropdown,
-      getOptions: () => this.categories.map(c => ({
-        value: c.id,
-        label: c.name || c.category_name
-      })),
-      onSelect: () => {
-        if (subcatHidden) subcatHidden.value = '';
-        if (subcatSearch) subcatSearch.value = '';
-      }
-    });
-
-    this.setupSearchableSelect({
-      hiddenInput: subcatHidden,
-      searchInput: subcatSearch,
-      dropdown: subcatDropdown,
-      getOptions: () => {
-        const selectedCatId = catHidden?.value;
-        const list = selectedCatId
-          ? this.subcategories.filter(s => String(s.category) === String(selectedCatId))
-          : this.subcategories;
-        return list.map(s => ({
-          value: s.id,
-          label: s.sub_category_name,
-          hint: !selectedCatId && s.category_name ? s.category_name : ''
-        }));
-      },
-      onSelect: ({ value }) => {
-        const sub = this.subcategories.find(s => String(s.id) === String(value));
-        if (sub && sub.category && catHidden && !catHidden.value) {
-          catHidden.value = sub.category;
-          const catObj = this.categories.find(c => String(c.id) === String(sub.category));
-          if (catObj && catSearch) {
-            catSearch.value = catObj.name || catObj.category_name;
-          }
-        }
-      }
+    // Actualizar subcategorías al cambiar de categoría
+    catSelect?.addEventListener('change', (e) => {
+      this.updateSubcategoriesDropdown(e.target.value);
     });
 
     // Modal para crear nueva categoría en caliente
@@ -464,25 +372,19 @@ export const ProductFormView = {
           is_active: true
         });
 
-        // Recargar todas las categorías y subcategorías
-        const [allCats, allSubs] = await Promise.all([
-          CategoryService.listAllCategories(),
-          CategoryService.listSubCategories()
-        ]);
-        this.categories = allCats || [];
-        this.subcategories = allSubs || [];
+        // Recargar categorías
+        const catData = await CategoryService.listCategories();
+        this.categories = catData.results || [];
 
-        const newCreated = this.categories.find(c => (c.name || c.category_name).toLowerCase() === name.toLowerCase()) || this.categories[0];
-        if (newCreated) {
-          if (catHidden) catHidden.value = newCreated.id;
-          if (catSearch) catSearch.value = newCreated.name || newCreated.category_name;
-          const firstSub = this.subcategories.find(s => String(s.category) === String(newCreated.id));
-          if (firstSub && subcatHidden && subcatSearch) {
-            subcatHidden.value = firstSub.id;
-            subcatSearch.value = firstSub.sub_category_name;
-          } else {
-            if (subcatHidden) subcatHidden.value = '';
-            if (subcatSearch) subcatSearch.value = '';
+        // Repoblar select de categorías y seleccionar la nueva
+        if (catSelect) {
+          catSelect.innerHTML = '<option value="">-- Seleccione una categoría --</option>' +
+            this.categories.map(c => `<option value="${c.id}">${c.name || c.category_name}</option>`).join('');
+          
+          const newCreated = this.categories.find(c => (c.name || c.category_name).toLowerCase() === name.toLowerCase()) || this.categories[0];
+          if (newCreated) {
+            catSelect.value = newCreated.id;
+            this.updateSubcategoriesDropdown(newCreated.id, tags[0] || '');
           }
         }
 
@@ -553,17 +455,6 @@ export const ProductFormView = {
       const subcatVal = document.getElementById('prod-subcategory').value;
       const usdVal = parseFloat(document.getElementById('prod-price-usd').value) || 0;
 
-      if (!catVal) {
-        Toast.show('Debe seleccionar una categoría de la lista.', 'warning');
-        document.getElementById('prod-category-search')?.focus();
-        return;
-      }
-      if (!subcatVal) {
-        Toast.show('Debe seleccionar una subcategoría de la lista.', 'warning');
-        document.getElementById('prod-subcategory-search')?.focus();
-        return;
-      }
-
       const features = [];
       document.querySelectorAll('.feature-row').forEach(row => {
         const key = row.querySelector('.feat-key').value.trim();
@@ -577,26 +468,25 @@ export const ProductFormView = {
       const payload = {
         name: document.getElementById('prod-name').value.trim(),
         product_name: document.getElementById('prod-name').value.trim(),
+        // sku: document.getElementById('prod-sku')?.value.trim() || undefined,
+        // barcode: document.getElementById('prod-sku')?.value.trim() || undefined,
         brand: document.getElementById('prod-brand').value.trim(),
         capacity: document.getElementById('prod-capacity').value.trim(),
         voltage: document.getElementById('prod-voltage').value,
-        sub_category_id: subcatVal ? parseInt(subcatVal, 10) : null,
-        sub_categories: subcatVal ? [parseInt(subcatVal, 10)] : [],
+        subcategory: subcatVal,
         price_usd: usdVal,
         price: usdVal * 4200,
         stock: this.currentProduct?.stock ?? 10,
         description: document.getElementById('prod-description').value.trim(),
         is_active: document.getElementById('prod-active').checked,
         category_id: catVal ? parseInt(catVal, 10) : undefined,
-        features,
-        deleted_feature_ids: this.deletedFeatureIds
+        categories: catVal ? [parseInt(catVal, 10)] : [],
+        features: features
       };
 
       if (imageInput && imageInput.files.length > 0) {
         try {
-          const base64Image = await this.readFileAsBase64(imageInput.files[0]);
-          payload.image = base64Image;
-          payload.product_image = base64Image;
+          payload.imageFile = imageInput.files[0];
         } catch (err) {
           console.error('Error al procesar imagen:', err);
           Toast.show('Error al procesar la imagen', 'error');

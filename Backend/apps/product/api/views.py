@@ -9,6 +9,10 @@ from django_filters.rest_framework import DjangoFilterBackend
 
 from apps.base.api import BaseViewSet
 from apps.base.pagination import StandardResultsSetPagination
+from apps.user.api.permisos import (
+    IsAdminOrReadOnly,
+    IsAdminOrReadOnlyWithPublicCreate,
+)
 from apps.product.models import (
     Category,
     SubCategory,
@@ -17,7 +21,8 @@ from apps.product.models import (
     ProductColorImage,
     ProductAngleImage,
     ProductReview,
-    ProductViewLog
+    ProductViewLog,
+    ProductQuoteLog
 )
 from apps.product.api.serializers import (
     CategorySerializer,
@@ -31,7 +36,7 @@ from apps.product.api.serializers import (
     ProductReviewDetailSerializer,
     ProductViewLogSerializer,
 )
-from apps.product.services.sentiment import classify_comment
+from apps.product.services.sentiment import classify_comment, is_meaningful_comment
 from apps.product.services.scoring import recalculate_product_metrics
 from apps.product.services.catalog_pdf import build_filtered_catalog_pdf
 
@@ -82,7 +87,7 @@ class CategoryViewSet(BaseViewSet):
     Soporta paginación, búsqueda por nombre/descripción y ordenamiento.
     """
     serializer_class = CategorySerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsAdminOrReadOnly]
     search_fields = ['category_name', 'description']
     ordering_fields = ['id', 'category_name', 'created_at']
     ordering = ['category_name']
@@ -96,7 +101,7 @@ class SubCategoryViewSet(BaseViewSet):
     búsqueda por nombre/descripción/categoría, ordenamiento y borrado lógico.
     """
     serializer_class = SubCategorySerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsAdminOrReadOnly]
     filterset_fields = ['category']
     search_fields = ['sub_category_name', 'description', 'category__category_name']
     ordering_fields = ['id', 'sub_category_name', 'created_at']
@@ -179,11 +184,22 @@ class ExportCatalogPDFAPIView(APIView):
     - category_ids / exclude_category_ids: IDs de categorías separados por comas
     - product_ids: IDs de productos separados por comas
     - include_prices, include_index, include_category_headers: Opciones booleanas
+    - include_subcategory_headers: Agrega una hoja encabezado por subcategoría
     """
     permission_classes = [permissions.AllowAny]
 
-    def get(self, request, *args, **kwargs):
-        queryset = Product.objects.filter(is_deleted=False).prefetch_related(
+    def _build_queryset(self, request):
+        status_param = (request.query_params.get('status') or 'active').strip().lower()
+        include_inactive = (request.query_params.get('include_inactive') or '').strip().lower() in ('true', '1', 'yes')
+
+        if status_param == 'all' or include_inactive:
+            base_qs = Product.all_objects.all()
+        elif status_param == 'inactive':
+            base_qs = Product.all_objects.filter(is_deleted=True)
+        else:
+            base_qs = Product.objects.filter(is_deleted=False)
+
+        queryset = base_qs.prefetch_related(
             Prefetch('sub_categories', queryset=SubCategory.objects.filter(is_deleted=False).select_related('category')),
             Prefetch('features', queryset=ProductFeature.objects.filter(is_deleted=False)),
             Prefetch('color_images', queryset=ProductColorImage.objects.filter(is_deleted=False)),
@@ -287,6 +303,10 @@ class ExportCatalogPDFAPIView(APIView):
             queryset = queryset.order_by('-ranking_score')
 
         queryset = queryset.distinct()
+        return queryset
+
+    def get(self, request, *args, **kwargs):
+        queryset = self._build_queryset(request)
 
         # 8. Generar PDF binario
         include_prices = _parse_catalog_boolean(request, 'include_prices', False)
@@ -296,17 +316,45 @@ class ExportCatalogPDFAPIView(APIView):
             'include_category_headers',
             True
         )
+        subcategory_headers_param = (
+            request.query_params.get('include_subcategory_headers')
+            or request.query_params.get('subcategory_headers')
+            or request.query_params.get('include_subcategories_as_headers')
+        )
+        if subcategory_headers_param is None:
+            include_subcategory_headers = False
+        else:
+            subcategory_headers_value = subcategory_headers_param.strip().lower()
+            if subcategory_headers_value in ('true', '1', 'yes', 'si', 'sí'):
+                include_subcategory_headers = True
+            elif subcategory_headers_value in ('false', '0', 'no'):
+                include_subcategory_headers = False
+            else:
+                raise ValidationError({
+                    'include_subcategory_headers':
+                    "Use true/false, 1/0 o yes/no."
+                })
         pdf_bytes = build_filtered_catalog_pdf(
             queryset,
             include_prices=include_prices,
             include_index=include_index,
-            include_category_headers=include_category_headers
+            include_category_headers=include_category_headers,
+            include_subcategory_headers=include_subcategory_headers
         )
 
         # 9. Responder como archivo descargable
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = 'attachment; filename="catalogo_el_vecino.pdf"'
         return response
+
+
+class ExportCatalogCountAPIView(ExportCatalogPDFAPIView):
+    """Retorna el conteo exacto de productos que coinciden con los filtros de exportación."""
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, *args, **kwargs):
+        queryset = self._build_queryset(request)
+        return Response({'count': queryset.count()}, status=status.HTTP_200_OK)
 
 
 
@@ -320,7 +368,7 @@ class ProductViewSet(BaseViewSet):
     - Responde por defecto con paginación optimizada sin cuellos de botella (evita N+1 con prefetch).
     """
     serializer_class = ProductSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsAdminOrReadOnly]
     filterset_fields = ['sub_categories', 'is_feature_product', 'brand', 'voltage']
     search_fields = [
         'product_name',
@@ -393,7 +441,16 @@ class ProductViewSet(BaseViewSet):
         return queryset
 
     def get_queryset(self):
-        queryset = Product.objects.filter(is_deleted=False).annotate(
+        params = self.request.query_params if self.request else {}
+        status_param = str(params.get('status') or 'active').strip().lower()
+        if status_param == 'all':
+            base_qs = Product.all_objects.all()
+        elif status_param == 'inactive':
+            base_qs = Product.all_objects.filter(is_deleted=True)
+        else:
+            base_qs = Product.objects.filter(is_deleted=False)
+
+        queryset = base_qs.annotate(
             negative_reviews_count=Count('reviews', filter=Q(reviews__sentiment_label='negative', reviews__is_deleted=False), distinct=True),
             positive_reviews_count=Count('reviews', filter=Q(reviews__sentiment_label='positive', reviews__is_deleted=False), distinct=True)
         ).prefetch_related(
@@ -409,7 +466,22 @@ class ProductViewSet(BaseViewSet):
         if getattr(self, 'swagger_fake_view', False) or not self.request:
             return queryset.distinct()
 
-        queryset = self._filter_products_by_taxonomy(queryset, self.request.query_params)
+        queryset = self._filter_products_by_taxonomy(queryset, params)
+
+        min_price = params.get('min_price')
+        if min_price not in (None, ''):
+            try:
+                queryset = queryset.filter(price__gte=float(min_price))
+            except ValueError:
+                pass
+
+        max_price = params.get('max_price')
+        if max_price not in (None, ''):
+            try:
+                queryset = queryset.filter(price__lte=float(max_price))
+            except ValueError:
+                pass
+
         return queryset.distinct()
 
     @action(detail=False, methods=['get'], url_path='filters-metadata')
@@ -569,6 +641,17 @@ class ProductViewSet(BaseViewSet):
         recalculate_product_metrics(product.id)
         return Response({'total_views': product.total_views}, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['post'], url_path='quote', permission_classes=[permissions.AllowAny])
+    def register_quote(self, request, pk=None):
+        """Registra una cotización iniciada desde el producto."""
+        product = self.get_object()
+        ProductQuoteLog.objects.create(
+            product=product,
+            ip_address=_get_client_ip(request)
+        )
+        recalculate_product_metrics(product.id)
+        return Response({'quoted': True, 'product_id': product.id}, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=['get', 'post'], url_path='reviews', permission_classes=[permissions.AllowAny])
     def reviews(self, request, pk=None):
         """
@@ -580,7 +663,7 @@ class ProductViewSet(BaseViewSet):
         if request.method == 'GET':
             reviews_qs = ProductReview.objects.filter(
                 product=product,
-                sentiment_label='positive',
+                is_visible=True,
                 is_deleted=False
             ).order_by('-created_at')
 
@@ -596,13 +679,18 @@ class ProductViewSet(BaseViewSet):
             serializer.is_valid(raise_exception=True)
 
             comment_text = serializer.validated_data['comment']
+            customer_name = (serializer.validated_data.get('customer_name') or '').strip()
             sentiment_result = classify_comment(comment_text)
+            if not is_meaningful_comment(comment_text):
+                sentiment_result = {'label': 'neutral', 'score': 0.5}
 
             review = ProductReview.objects.create(
                 product=product,
+                customer_name=customer_name,
                 comment=comment_text,
                 sentiment_label=sentiment_result['label'],
-                sentiment_confidence=sentiment_result['score']
+                sentiment_confidence=sentiment_result['score'],
+                is_visible=is_meaningful_comment(comment_text)
             )
 
             recalculate_product_metrics(product.id)
@@ -617,7 +705,7 @@ class BaseProductRelatedViewSet(BaseViewSet):
     Clase base para ViewSets CRUD de recursos dependientes de Product.
     Filtra registros y productos padres activos evitando N+1 con select_related.
     """
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsAdminOrReadOnly]
     ordering_fields = ['id', 'created_at', 'updated_at']
     ordering = ['-id']
 
@@ -666,6 +754,7 @@ class ProductReviewViewSet(BaseProductRelatedViewSet):
     """
 
     serializer_class = ProductReviewDetailSerializer
+    permission_classes = [IsAdminOrReadOnlyWithPublicCreate]
     filterset_fields = ['product', 'sentiment_label']
     search_fields = ['comment', 'product__product_name']
     ordering_fields = ['id', 'sentiment_confidence', 'created_at']
@@ -673,9 +762,11 @@ class ProductReviewViewSet(BaseProductRelatedViewSet):
 
     def _save_and_score_review(self, serializer, comment_text):
         sentiment_result = classify_comment(comment_text)
+        meaningful = is_meaningful_comment(comment_text)
         review = serializer.save(
-            sentiment_label=sentiment_result['label'],
-            sentiment_confidence=sentiment_result['score'],
+            sentiment_label='neutral' if not meaningful else sentiment_result['label'],
+            sentiment_confidence=0.5 if not meaningful else sentiment_result['score'],
+            is_visible=meaningful,
         )
         recalculate_product_metrics(review.product_id)
 
@@ -684,7 +775,13 @@ class ProductReviewViewSet(BaseProductRelatedViewSet):
 
     def perform_update(self, serializer):
         comment_text = serializer.validated_data.get('comment', serializer.instance.comment)
-        self._save_and_score_review(serializer, comment_text)
+        sentiment_result = classify_comment(comment_text)
+        meaningful = is_meaningful_comment(comment_text)
+        review = serializer.save(
+            sentiment_label='neutral' if not meaningful else sentiment_result['label'],
+            sentiment_confidence=0.5 if not meaningful else sentiment_result['score'],
+        )
+        recalculate_product_metrics(review.product_id)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()

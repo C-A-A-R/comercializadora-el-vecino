@@ -89,7 +89,7 @@ const Storage = {
 
   addToCart(product, quantity = 1) {
     const cart = this.getCart();
-    const existingIndex = cart.findIndex(item => item.id === product.id);
+    const existingIndex = cart.findIndex(item => String(item.id) === String(product.id));
 
     if (existingIndex > -1) {
       cart[existingIndex].quantity += quantity;
@@ -114,7 +114,7 @@ const Storage = {
     if (quantity <= 0) {
       return this.removeFromCart(productId);
     }
-    const item = cart.find(i => i.id === productId);
+    const item = cart.find(i => String(i.id) === String(productId));
     if (item) {
       item.quantity = quantity;
       this.saveCart(cart);
@@ -124,7 +124,7 @@ const Storage = {
 
   removeFromCart(productId) {
     let cart = this.getCart();
-    cart = cart.filter(item => item.id !== productId);
+    cart = cart.filter(item => String(item.id) !== String(productId));
     this.saveCart(cart);
     return cart;
   },

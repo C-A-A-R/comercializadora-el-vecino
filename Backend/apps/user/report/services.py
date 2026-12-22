@@ -1,5 +1,5 @@
 from django.db.models import Q
-from apps.base.reportes.services.services import BaseReportService
+from apps.base.report.services.services import BaseReportService
 from apps.user.models import User
 
 

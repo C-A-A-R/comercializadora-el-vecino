@@ -109,7 +109,6 @@ const ProductModal = {
           <div>
             <div class="flex items-center justify-between text-xs text-outline mb-1">
               <span class="font-bold text-electric-blue uppercase">${product.categoryName || product.category || 'Equipo'}</span>
-              <span>SKU: ${product.sku || 'N/A'}</span>
             </div>
             <h2 class="font-headline-md text-headline-md text-deep-obsidian font-bold tracking-tight">
               ${product.name}
@@ -135,7 +134,7 @@ const ProductModal = {
             </div>
 
             <div class="flex flex-col sm:flex-row gap-3">
-              <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote flex-1 h-12 text-sm justify-center">
+              <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote flex-1 h-12 text-sm justify-center" onclick="ProductCard.trackQuote('${product.id}')">
                 <span class="material-symbols-outlined text-[20px]">chat</span>
                 <span>Cotizar WhatsApp</span>
               </a>

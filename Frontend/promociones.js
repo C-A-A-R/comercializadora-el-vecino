@@ -6,6 +6,13 @@
 let allPromotionsData = [];
 let currentFilter = 'all'; // 'all' | 'combos' | 'discounts'
 
+function safeOfferText(value, fallback = '') {
+  if (typeof value !== 'string') return fallback;
+  const clean = value.trim();
+  if (!clean || ['undefined', 'null', 'nan'].includes(clean.toLowerCase())) return fallback;
+  return clean;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   initPromocionesPage();
 });
@@ -193,8 +200,13 @@ function renderPromotionsGrid() {
  */
 function createPromotionCardHTML(promo) {
   const isCombo = Boolean(promo.isCombo || promo.type === 'combo');
-  const items = Array.isArray(promo.items) ? promo.items : [];
-  const includedItemsText = items.map(i => i.name).join(", ");
+  promo.title = safeOfferText(promo.title, safeOfferText(promo.name, isCombo ? 'Combo Promocional' : 'Promoción Especial'));
+  promo.description = safeOfferText(promo.description, safeOfferText(promo.tagline));
+  promo.badge = safeOfferText(promo.badge, isCombo ? 'COMBO ESTRELLA' : 'REBAJA FLASH');
+  promo.productName = safeOfferText(promo.productName, safeOfferText(promo.product?.name, safeOfferText(promo.name, 'Producto en promoción')));
+  promo.image = safeOfferText(promo.image, safeOfferText(promo.image_url, safeOfferText(promo.product?.image)));
+  const items = Array.isArray(promo.items) ? promo.items.slice(0, 3) : [];
+  const includedItemsText = items.map(i => safeOfferText(i.name, 'Producto incluido')).join(", ");
 
   let waMsg = '';
   if (isCombo) {
@@ -211,9 +223,9 @@ function createPromotionCardHTML(promo) {
 
   return `
     <article class="combo-card combo-card-duo" data-promo-id="${promo.id}" data-type="${promo.type}">
-      <div class="combo-duo-img-box" onclick="openPromoModal('${promo.id}')" style="cursor: pointer; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6); min-height: 180px; position: relative;" title="Ver detalles de la oferta">
+      <div class="combo-duo-img-box" onclick="window.location.href='./client/modules/promociones/promociones-detalle.html?id=${encodeURIComponent(promo.id)}'" style="cursor: pointer; display: flex; align-items: center; justify-content: center; background: #FFFFFF; height: 130px; position: relative;" title="Ver detalles de la oferta">
         ${promo.image ? `
-          <img class="combo-duo-img" src="${promo.image}" alt="${promo.title}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+          <img class="combo-duo-img" src="${promo.image}" alt="${promo.title}" loading="lazy" style="object-fit: contain; background: #FFFFFF; padding: 6px;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
           <div class="no-img-placeholder" style="display: none; height: 180px; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
             <span class="material-symbols-outlined" style="font-size: 52px; color: var(--color-electric-blue, #00f0ff); opacity: 0.6;">${promo.icon || iconName}</span>
             <span style="font-size: 11px; margin-top: 6px; letter-spacing: 0.05em;">Sin Imagen</span>
@@ -233,7 +245,7 @@ function createPromotionCardHTML(promo) {
       </div>
 
       <div class="combo-duo-body">
-        <h3 class="combo-duo-title" onclick="openPromoModal('${promo.id}')" style="cursor: pointer;" title="${promo.title}">${promo.title}</h3>
+        <h3 class="combo-duo-title" onclick="window.location.href='./client/modules/promociones/promociones-detalle.html?id=${encodeURIComponent(promo.id)}'" style="cursor: pointer;" title="${promo.title}">${promo.title}</h3>
         <p class="combo-duo-tagline">${promo.description || promo.tagline || ''}</p>
 
         <!-- Bloque condicional: Combo vs. Producto con Rebaja -->
@@ -244,14 +256,14 @@ function createPromotionCardHTML(promo) {
               <div class="combo-duo-inclusion-item">
                 <div class="combo-duo-thumb-wrap" style="width: 38px; height: 38px; border-radius: 4px; overflow: hidden; margin-right: 8px; flex-shrink: 0; background: #0f172a; display: flex; align-items: center; justify-content: center;">
                   ${(item.image || promo.image) ? `
-                    <img src="${item.image || promo.image}" alt="${item.name}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                    <img src="${item.image || promo.image}" alt="${safeOfferText(item.name, 'Producto incluido')}" style="width: 100%; height: 100%; object-fit: contain; background: #FFFFFF; padding: 3px;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                     <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #00f0ff; opacity: 0.6;">${item.icon || 'devices'}</span>
                   ` : `
                     <span class="material-symbols-outlined" style="font-size: 20px; color: #00f0ff; opacity: 0.6;">${item.icon || 'devices'}</span>
                   `}
                 </div>
                 <div class="combo-duo-inclusion-info">
-                  <span class="combo-duo-inclusion-name" title="${item.name}">${item.name}</span>
+                  <span class="combo-duo-inclusion-name" title="${safeOfferText(item.name, 'Producto incluido')}">${safeOfferText(item.name, 'Producto incluido')}</span>
                   ${item.quantity && item.quantity > 1 ? `<span class="combo-duo-inclusion-detail">Cantidad: ${item.quantity}</span>` : ''}
                 </div>
               </div>
@@ -263,7 +275,7 @@ function createPromotionCardHTML(promo) {
             <div class="combo-duo-inclusion-item" style="border-left-color: var(--neon-cyan);">
               <div class="combo-duo-thumb-wrap" style="width: 38px; height: 38px; border-radius: 4px; overflow: hidden; margin-right: 8px; flex-shrink: 0; background: #0f172a; display: flex; align-items: center; justify-content: center;">
                 ${promo.image ? `
-                  <img src="${promo.image}" alt="${promo.title}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                  <img src="${promo.image}" alt="${promo.title}" style="width: 100%; height: 100%; object-fit: contain; background: #FFFFFF; padding: 3px;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                   <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #00f0ff; opacity: 0.6;">${promo.icon || 'local_offer'}</span>
                 ` : `
                   <span class="material-symbols-outlined" style="font-size: 20px; color: #00f0ff; opacity: 0.6;">${promo.icon || 'local_offer'}</span>
@@ -285,12 +297,12 @@ function createPromotionCardHTML(promo) {
           </div>
         `}
 
-        <div class="combo-duo-footer" style="margin-top: auto; padding-top: 10px; display: flex; gap: 8px;">
+        <div class="combo-duo-footer" style="margin-top: auto; padding-top: 8px; display: flex; gap: 6px;">
           <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn btn-neon-cyan btn-combo-quote flex-1 justify-center">
             <span class="material-symbols-outlined">chat</span>
             <span>${isCombo ? 'Cotizar Combo' : 'Cotizar Rebaja'}</span>
           </a>
-          <button onclick="openPromoModal('${promo.id}')" class="btn btn-outline" style="color: var(--pure-white); border-color: rgba(255,255,255,0.2); padding: 0 12px;" title="Ver ficha completa">
+          <button onclick="window.location.href='./client/modules/promociones/promociones-detalle.html?id=${encodeURIComponent(promo.id)}'" class="btn btn-outline" style="color: var(--pure-white); border-color: rgba(255,255,255,0.2); padding: 0 12px;" title="Ver ficha completa">
             <span class="material-symbols-outlined">visibility</span>
           </button>
         </div>
@@ -312,7 +324,12 @@ window.openPromoModal = function(promoId) {
 
   const isCombo = Boolean(promo.isCombo || promo.type === 'combo');
   const items = Array.isArray(promo.items) ? promo.items : [];
-  const includedItemsText = items.map(i => i.name).join(", ");
+  promo.title = safeOfferText(promo.title, safeOfferText(promo.name, isCombo ? 'Combo Promocional' : 'Promoción Especial'));
+  promo.description = safeOfferText(promo.description, safeOfferText(promo.tagline));
+  promo.badge = safeOfferText(promo.badge, isCombo ? 'COMBO MAYORISTA' : 'REBAJA FLASH');
+  promo.productName = safeOfferText(promo.productName, safeOfferText(promo.product?.name, safeOfferText(promo.name, 'Producto en promoción')));
+  promo.image = safeOfferText(promo.image, safeOfferText(promo.image_url, safeOfferText(promo.product?.image)));
+  const includedItemsText = items.map(i => safeOfferText(i.name, 'Producto incluido')).join(", ");
 
   let waMsg = '';
   if (isCombo) {
@@ -362,14 +379,14 @@ window.openPromoModal = function(promoId) {
               <div class="combo-inclusion-item" style="background: var(--slate-surface); border: 1px solid var(--slate-border); border-radius: var(--radius-md); padding: 8px 12px; display: flex; align-items: center; gap: 12px;">
                 <div class="combo-inclusion-thumb-wrap" style="width: 52px; height: 52px; flex-shrink: 0; border-radius: var(--radius-sm); overflow: hidden; background: #0f172a; display: flex; align-items: center; justify-content: center;">
                   ${(item.image || promo.image) ? `
-                    <img class="combo-inclusion-thumb" src="${item.image || promo.image}" alt="${item.name}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                    <img class="combo-inclusion-thumb" src="${item.image || promo.image}" alt="${safeOfferText(item.name, 'Producto incluido')}" style="width: 100%; height: 100%; object-fit: contain; background: #FFFFFF; padding: 3px;" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                     <span class="material-symbols-outlined" style="display: none; font-size: 24px; color: #00f0ff; opacity: 0.6;">${item.icon || 'devices'}</span>
                   ` : `
                     <span class="material-symbols-outlined" style="font-size: 24px; color: #00f0ff; opacity: 0.6;">${item.icon || 'devices'}</span>
                   `}
                 </div>
                 <div class="combo-inclusion-content" style="flex: 1;">
-                  <span class="combo-inclusion-name" style="color: var(--deep-obsidian); font-weight: 600; font-size: var(--font-size-sm); display: block;">${item.name}</span>
+                  <span class="combo-inclusion-name" style="color: var(--deep-obsidian); font-weight: 600; font-size: var(--font-size-sm); display: block;">${safeOfferText(item.name, 'Producto incluido')}</span>
                   ${item.quantity && item.quantity > 1 ? `<span style="font-size: var(--font-size-xs); color: var(--electric-blue); font-weight: bold;">Unidades: ${item.quantity}</span>` : ''}
                 </div>
               </div>

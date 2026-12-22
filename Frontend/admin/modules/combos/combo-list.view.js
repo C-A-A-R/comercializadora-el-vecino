@@ -255,7 +255,7 @@ export const ComboListView = {
     return combos.map(combo => {
       const imgUrl = combo.image_url || combo.image || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&q=80&w=200';
       const sku = combo.sku || `CMB-${String(combo.id).padStart(2, '0')}`;
-      const items = combo.items || [];
+      const items = (combo.items || []).slice(0, 4);
 
       // Pastillas visuales de productos vinculados
       const itemsBadgesHtml = items.map(item => {
@@ -275,6 +275,11 @@ export const ComboListView = {
         `;
       }).join('');
 
+      const remainingItems = Math.max(0, (combo.items || []).length - items.length);
+      const remainingBadge = remainingItems > 0
+        ? `<span class="text-[10px] font-bold px-2 py-1 rounded-full bg-slate-100 text-gray-600">+${remainingItems} más</span>`
+        : '';
+
       return `
         <tr class="hover:bg-slate-surface/40 transition">
           <!-- 1. Combo e Identificador (Sin Precios) -->
@@ -288,7 +293,7 @@ export const ComboListView = {
                   </span>
                 </div>
                 <p class="font-bold text-deep-obsidian text-sm leading-tight truncate">${combo.name}</p>
-                <p class="text-xs text-gray-500 line-clamp-1">${combo.description || 'Paquete promocional'}</p>
+                <p class="text-xs text-gray-500 line-clamp-1 max-w-[260px]" title="${combo.description || ''}">${String(combo.description || 'Paquete promocional').slice(0, 80)}${String(combo.description || '').length > 80 ? '...' : ''}</p>
               </div>
             </div>
           </td>
@@ -297,6 +302,7 @@ export const ComboListView = {
           <td class="px-5 py-4">
             <div class="flex flex-wrap items-center gap-1.5 max-w-xl">
               ${itemsBadgesHtml || '<span class="text-xs text-gray-400">Sin productos vinculados</span>'}
+              ${remainingBadge}
             </div>
           </td>
 
@@ -483,6 +489,9 @@ export const ComboListView = {
     });
 
     // 4. Acciones de Tabla (Seleccionar para WhatsApp y Eliminar)
+    if (this.documentEventsBound) return;
+    this.documentEventsBound = true;
+
     document.addEventListener('click', async (e) => {
       const btnSelectWa = e.target.closest('[data-action="select-whatsapp"]');
       if (btnSelectWa) {
@@ -501,6 +510,8 @@ export const ComboListView = {
 
       const btnDelete = e.target.closest('[data-action="delete"]');
       if (btnDelete) {
+        if (this.processingDelete) return;
+        this.processingDelete = true;
         const id = btnDelete.dataset.id;
         const confirmed = await ConfirmDialog.show({
           title: 'Eliminar Combo',
@@ -521,6 +532,7 @@ export const ComboListView = {
             Toast.show('Error al eliminar combo', 'error');
           }
         }
+        this.processingDelete = false;
       }
     });
 

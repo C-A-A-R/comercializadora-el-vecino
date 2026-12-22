@@ -129,8 +129,10 @@
   .toast-container {
     top: auto;
     bottom: 1rem;
-    right: 50%;
-    transform: translateX(50%);
-    width: 92vw;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: calc(100vw - 1.5rem);
+    max-width: 380px;
   }
 }

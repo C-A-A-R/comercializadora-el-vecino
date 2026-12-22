@@ -235,6 +235,7 @@ class ProductReview(BaseModel):
         related_name='reviews',
         verbose_name='Producto'
     )
+    customer_name = models.CharField('Nombre del cliente', max_length=40, blank=True, null=True, default=None)
     comment = models.TextField('Comentario')
     sentiment_label = models.CharField(
         'Etiqueta de Sentimiento',
@@ -243,6 +244,9 @@ class ProductReview(BaseModel):
         default='neutral'
     )
     sentiment_confidence = models.FloatField('Confianza del Sentimiento', default=0.0)
+    is_visible = models.BooleanField('Visible públicamente', default=True)
+    is_complaint = models.BooleanField('Es reclamo', default=False)
+    status = models.CharField('Estado de moderación', max_length=20, choices=[('approved', 'Aprobado'), ('hidden', 'Oculto')], default='approved')
 
     class Meta:
         verbose_name = 'Reseña de Producto'
@@ -271,3 +275,23 @@ class ProductViewLog(BaseModel):
 
     def __str__(self):
         return f"Vista de {self.product.product_name} - {self.ip_address or 'IP desconocida'}"
+
+
+class ProductQuoteLog(BaseModel):
+    """Registro de clics de cotización por WhatsApp."""
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name='quote_logs',
+        verbose_name='Producto'
+    )
+    ip_address = models.GenericIPAddressField('Dirección IP', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Registro de Cotización'
+        verbose_name_plural = 'Registros de Cotizaciones'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Cotización de {self.product.product_name}"

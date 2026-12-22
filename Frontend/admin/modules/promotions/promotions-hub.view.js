@@ -370,7 +370,7 @@ export const PromotionsHubView = {
               </div>
               <div class="bg-blue-50/50 p-3 rounded-xl border border-blue-100">
                 <span class="text-[10px] font-bold text-electric-blue uppercase tracking-wider">Descripción</span>
-                <p class="text-xs text-gray-700 mt-1 leading-relaxed" id="view-combo-description">-</p>
+                <p class="text-xs text-gray-700 mt-1 leading-relaxed break-words whitespace-normal max-h-28 overflow-y-auto pr-1" id="view-combo-description">-</p>
               </div>
             </div>
 
@@ -515,7 +515,7 @@ export const PromotionsHubView = {
                   ${sku}
                 </span>
                 <p class="font-bold text-deep-obsidian text-sm leading-tight truncate">${combo.name}</p>
-                <p class="text-xs text-gray-500 line-clamp-1">${combo.description || 'Paquete promocional'}</p>
+                <p class="text-xs text-gray-500 line-clamp-1" title="${combo.description || ''}">${String(combo.description || 'Paquete promocional').slice(0, 80)}${String(combo.description || '').length > 80 ? '...' : ''}</p>
               </div>
             </div>
           </td>
@@ -621,7 +621,7 @@ export const PromotionsHubView = {
           <td class="px-5 py-4">
             <div class="space-y-0.5">
               <p class="font-bold text-deep-obsidian text-sm">${promo.name}</p>
-              <p class="text-xs text-gray-500 line-clamp-1">${promo.description || 'Promoción especial'}</p>
+              <p class="text-xs text-gray-500 line-clamp-1" title="${promo.description || ''}">${String(promo.description || 'Promoción especial').slice(0, 80)}${String(promo.description || '').length > 80 ? '...' : ''}</p>
             </div>
           </td>
 
@@ -883,6 +883,9 @@ export const PromotionsHubView = {
     this.bindPromosPagination();
 
     // 4. Toggle Estado Combo (Pausar / Activar)
+    if (this.documentEventsBound) return;
+    this.documentEventsBound = true;
+
     document.addEventListener('change', async (e) => {
       const toggleCombo = e.target.closest('[data-action="toggle-hub-combo-status"]');
       if (toggleCombo) {
@@ -948,6 +951,8 @@ export const PromotionsHubView = {
 
       const btnDelCombo = e.target.closest('[data-action="delete-hub-combo"]');
       if (btnDelCombo) {
+        if (this.processingDelete) return;
+        this.processingDelete = true;
         const id = btnDelCombo.dataset.id;
         const confirmed = await ConfirmDialog.show({
           title: 'Eliminar Combo',
@@ -967,12 +972,15 @@ export const PromotionsHubView = {
             Toast.show('Error al eliminar combo', 'error');
           }
         }
+        this.processingDelete = false;
         return;
       }
 
       // 6. Eliminar Promoción
       const btnDelPromo = e.target.closest('[data-action="delete-hub-promo"]');
       if (btnDelPromo) {
+        if (this.processingDelete) return;
+        this.processingDelete = true;
         const id = btnDelPromo.dataset.id;
         const confirmed = await ConfirmDialog.show({
           title: 'Eliminar Promoción',
@@ -992,6 +1000,7 @@ export const PromotionsHubView = {
             Toast.show('Error al eliminar promoción', 'error');
           }
         }
+        this.processingDelete = false;
         return;
       }
 
@@ -1082,7 +1091,7 @@ export const PromotionsHubView = {
     const sku = combo.sku || `CMB-${String(combo.id).padStart(2, '0')}`;
     const fixedPrice = Number(combo.fixed_price_usd || combo.price || 0);
     const imgUrl = combo.image_url || combo.image || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&q=80&w=600';
-    const items = combo.items || [];
+    const items = (combo.items || []).slice(0, 6);
 
     const nameEl = document.getElementById('view-combo-name');
     const skuEl = document.getElementById('view-combo-sku');
@@ -1096,7 +1105,8 @@ export const PromotionsHubView = {
     if (imgEl) imgEl.src = imgUrl;
     if (priceEl) priceEl.textContent = `$${fixedPrice.toLocaleString()} USD`;
     if (descEl) descEl.textContent = combo.description || 'Sin descripción detallada';
-    if (countEl) countEl.textContent = `${items.length} ${items.length === 1 ? 'artículo' : 'artículos'}`;
+    const allItems = combo.items || [];
+    if (countEl) countEl.textContent = `${allItems.length} ${allItems.length === 1 ? 'artículo' : 'artículos'}${allItems.length > items.length ? ` (mostrando ${items.length})` : ''}`;
 
     let totalRetail = 0;
     const itemsListEl = document.getElementById('view-combo-items-list');
@@ -1167,7 +1177,7 @@ export const PromotionsHubView = {
     const prod = promo.product || {};
     const prodName = prod.name || promo.product_name || 'Producto en promoción';
     const prodSku = prod.sku || 'SKU-N/A';
-    const prodPrice = Number(prod.price_usd || prod.price || 0);
+    const prodPrice = Number(prod.price_usd || (prod.original_price ? Number(prod.original_price) : (prod.price ? Number(prod.price) / 4200 : 0)));
     const promoImg = promo.image || promo.image_url || prod.image || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&q=80&w=600';
 
     const isFixed = promo.discount_type === 'fixed';

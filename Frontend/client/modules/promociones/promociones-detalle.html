@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detalle de promoción — Comercializadora EL VECINO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config={theme:{extend:{colors:{'deep-obsidian':'#0A0A0A','electric-blue':'#0800FF','neon-magenta':'#FF00A8','neon-cyan':'#00F0FF','slate-surface':'#F4F6FB','slate-border':'#E2E6EE'}}}};</script>
+  <link rel="stylesheet" href="../../../index.css">
+  <link rel="stylesheet" href="../../../components/navbar/navbar.css">
+  <link rel="stylesheet" href="../../../components/footer/footer.css">
+  <link rel="stylesheet" href="../../../components/cart-modal/cart-modal.css">
+  <link rel="stylesheet" href="../../../components/toast/toast.css">
+  <link rel="stylesheet" href="./promociones-detalle.css">
+</head>
+<body class="bg-[#FCF8F8] font-['Plus_Jakarta_Sans'] text-[#1C1B1B] antialiased">
+  <div id="navbar-mount"></div>
+  <main class="promo-detail-page">
+    <section class="bg-white border-b border-slate-border py-2.5">
+      <div class="max-w-[80rem] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 flex-wrap">
+        <nav class="flex items-center gap-2 text-sm text-gray-500 min-w-0">
+          <a href="../../../index.html" class="hover:text-electric-blue shrink-0">Inicio</a>
+          <span>/</span>
+          <a href="../promociones/promociones.html" class="hover:text-electric-blue shrink-0">Promociones</a>
+          <span>/</span>
+          <span id="promoBreadcrumb" class="font-bold text-deep-obsidian truncate max-w-[220px]">Cargando...</span>
+        </nav>
+        <span class="promo-live-status"><span class="promo-live-dot"></span>Disponibilidad en tiempo real</span>
+      </div>
+    </section>
+
+    <section class="max-w-[80rem] mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div id="promoDetailLoading" class="promo-detail-loading">
+        <span class="material-symbols-outlined animate-spin text-electric-blue">progress_activity</span>
+        <span>Cargando detalle de la promoción...</span>
+      </div>
+
+      <div id="promoDetailContent" style="display:none">
+        <div class="promo-detail-grid">
+          <div class="promo-detail-stage">
+            <span id="promoDetailBadge" class="promo-detail-badge">PROMOCIÓN</span>
+            <button id="btnPromoFullscreen" type="button" class="promo-fullscreen-btn" aria-label="Pantalla completa">
+              <span class="material-symbols-outlined">fullscreen</span>
+            </button>
+            <img id="promoDetailImage" class="promo-detail-image" src="" alt="">
+            <div id="promoDetailNoImage" class="promo-detail-no-image" style="display:none">
+              <span class="material-symbols-outlined">inventory_2</span>
+              <span>Sin imagen registrada</span>
+            </div>
+          </div>
+
+          <aside class="promo-detail-summary">
+            <span id="promoDetailType" class="promo-detail-type">Promoción especial</span>
+            <h1 id="promoDetailTitle" class="promo-detail-title">Cargando...</h1>
+            <p id="promoDetailDescription" class="promo-detail-description"></p>
+            <div id="promoSavingsPanel" class="promo-savings-panel">
+              <span class="material-symbols-outlined">percent</span>
+              <div><span>Ahorro disponible</span><strong id="promoSavingsText">0%</strong></div>
+            </div>
+            <div class="promo-detail-actions">
+              <a id="btnPromoWhatsapp" class="promo-whatsapp-btn" href="#" target="_blank" rel="noopener noreferrer">
+                <span class="material-symbols-outlined">chat</span>
+                <span>Cotizar por WhatsApp</span>
+              </a>
+              <a href="./promociones.html" class="promo-back-btn">
+                <span class="material-symbols-outlined">arrow_back</span>
+                <span>Volver a promociones</span>
+              </a>
+            </div>
+          </aside>
+        </div>
+
+        <section class="promo-included-section">
+          <div class="promo-included-header">
+            <div>
+              <span id="promoIncludedEyebrow" class="promo-included-eyebrow">Contenido de la oferta</span>
+              <h2 id="promoIncludedTitle" class="promo-included-title">Productos incluidos</h2>
+            </div>
+            <span id="promoIncludedCount" class="promo-included-count">0 productos</span>
+          </div>
+          <div id="promoIncludedGrid" class="promo-included-grid"></div>
+        </section>
+      </div>
+
+      <div id="promoDetailError" class="promo-detail-error" style="display:none">
+        <span class="material-symbols-outlined">error</span>
+        <h2>Promoción no disponible</h2>
+        <p>La promoción solicitada no existe o ya no está vigente.</p>
+        <a href="./promociones.html" class="promo-back-btn">Volver a promociones</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="footer-mount"></div>
+  <div id="promoFullscreenModal" class="promo-fullscreen-modal" style="display:none" aria-hidden="true">
+    <button id="btnPromoFullscreenClose" type="button" class="promo-fullscreen-close" aria-label="Cerrar">
+      <span class="material-symbols-outlined">close</span>
+    </button>
+    <img id="promoFullscreenImage" src="" alt="Vista ampliada">
+  </div>
+
+  <script type="module" src="../../../js/config.js"></script>
+  <script type="module" src="../../../js/storage.js"></script>
+  <script type="module" src="../../../js/api.js"></script>
+  <script type="module" src="../../../js/service/auth.service.js"></script>
+  <script type="module" src="../../../js/service/order.service.js"></script>
+  <script type="module" src="../../../js/service/product.service.js"></script>
+  <script type="module" src="../product/product.api.js"></script>
+  <script type="module" src="../../../components/toast/toast.js"></script>
+  <script type="module" src="../../../components/navbar/navbar.js"></script>
+  <script type="module" src="../../../components/footer/footer.js"></script>
+  <script type="module" src="../../../components/cart-modal/cart-modal.js"></script>
+  <script type="module" src="./promociones-detalle.js"></script>
+</body>
+</html>

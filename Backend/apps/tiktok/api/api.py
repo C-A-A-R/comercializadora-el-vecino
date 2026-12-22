@@ -21,6 +21,7 @@ from apps.tiktok.services.exceptions import TikTokVideoUnavailableError
 from apps.tiktok.services.scheduler import get_sync_schedule_info
 from apps.tiktok.services.schemas import extract_video_id_from_url, normalize_username
 from apps.tiktok.services.sync_service import sync_tiktok_videos, verify_stored_videos
+from apps.user.api.permisos import IsAdminOrReadOnly
 
 
 def _is_truthy(value) -> bool:
@@ -123,7 +124,7 @@ class TikTokVideoViewSet(BaseViewSet):
     - GET /api/tiktok/videos/sync-status/: Consulta el estado del ciclo automático de 12 horas.
     """
 
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = TikTokVideoSerializer
     filterset_fields = ['account_username', 'is_pinned']
     search_fields = ['video_id', 'title', 'description', 'author_handle', 'author_name']
@@ -281,7 +282,8 @@ class TikTokVideoViewSet(BaseViewSet):
     def sync(self, request):
         """
         Dispara manualmente el servicio de scraper incremental.
-        Se detendrá al encontrar videos ya almacenados en BD salvo que `full_sync=true`.
+        Por defecto realiza un barrido completo (`full_sync=true`) para recuperar
+        todos los videos incluso después de reinicios o restauraciones parciales.
         """
         serializer = TikTokSyncTriggerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -290,7 +292,7 @@ class TikTokVideoViewSet(BaseViewSet):
         result = sync_tiktok_videos(
             username=data.get('username') or None,
             trigger_type=TikTokScrapeRun.TRIGGER_MANUAL,
-            full_sync=bool(data.get('full_sync', False)),
+            full_sync=bool(data.get('full_sync', True)),
             verify_deleted=bool(data.get('verify_deleted', False)),
             max_videos=data.get('max_videos'),
         )

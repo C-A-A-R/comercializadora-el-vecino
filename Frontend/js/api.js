@@ -11,9 +11,15 @@ export class Api {
 
   getToken() {
     if (window.Storage && typeof window.Storage.getToken === 'function') {
-      return window.Storage.getToken();
+      const storageToken = window.Storage.getToken();
+      if (storageToken) return storageToken;
     }
-    return localStorage.getItem('el_vecino_jwt_token');
+
+    return localStorage.getItem('ev_admin_token')
+      || sessionStorage.getItem('ev_admin_token')
+      || localStorage.getItem('auth_token')
+      || localStorage.getItem('el_vecino_jwt_token')
+      || null;
   }
 
   setToken(token) {
@@ -67,6 +73,10 @@ export class Api {
     const url = this.buildUrl(endpoint);
     const headers = this.getHeaders(options.headers, endpoint);
 
+    if (options.body instanceof FormData) {
+      delete headers['Content-Type'];
+    }
+
     const config = {
       ...options,
       headers
@@ -82,7 +92,16 @@ export class Api {
         if (!endpoint.includes('/auth/login')) {
           console.warn('[Api] Sesión expirada o no autorizada (401).');
           this.removeToken();
+          ['ev_admin_token', 'ev_admin_user', 'auth_token', 'user_info', 'el_vecino_jwt_token', 'el_vecino_user'].forEach(key => {
+            localStorage.removeItem(key);
+            sessionStorage.removeItem(key);
+          });
           window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: { url } }));
+
+          if (window.location.pathname.includes('/admin/')) {
+            const loginUrl = window.location.pathname.replace(/\/admin\/.*$/, '/loguin.html?redirect=admin&error=session_expired');
+            window.location.replace(loginUrl);
+          }
         }
         const err = new Error(errorData.message || 'Credenciales inválidas o sesión expirada.');
         err.isAuthError = true;
@@ -141,7 +160,7 @@ export class Api {
     return this.request(endpoint, {
       ...options,
       method: 'POST',
-      body: JSON.stringify(body)
+      body: body instanceof FormData ? body : JSON.stringify(body)
     });
   }
 
@@ -157,7 +176,7 @@ export class Api {
     return this.request(endpoint, {
       ...options,
       method: 'PATCH',
-      body: JSON.stringify(body)
+      body: body instanceof FormData ? body : JSON.stringify(body)
     });
   }
 
@@ -295,13 +314,19 @@ export class Api {
 
   normalizePromotion(pr) {
     if (!pr) return null;
+    const isUsableImageUrl = (url) => {
+      if (typeof url !== 'string' || !url.trim()) return false;
+      const lower = url.split('?')[0].toLowerCase();
+      if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|zip|rar)$/i.test(lower)) return false;
+      return true;
+    };
     const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
     let img = pr.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
     }
 
-    const isDiscount = Boolean(pr.discounted_type || Array.isArray(pr.promotion_products));
+    const isDiscount = Boolean(pr.discounted_type || pr.discount_type || Array.isArray(pr.promotion_products));
 
     if (isDiscount) {
       const promoProducts = Array.isArray(pr.promotion_products) ? pr.promotion_products : [];
@@ -310,8 +335,8 @@ export class Api {
       let prodImg = firstProd?.product_image || '';
       if (prodImg && prodImg.startsWith('/media/')) prodImg = `${baseMedia}${prodImg}`;
 
-      if (!img && prodImg) {
-        img = prodImg;
+      if (!isUsableImageUrl(img)) {
+        img = prodImg || '';
       }
       if (!img) {
         img = '';
@@ -322,9 +347,11 @@ export class Api {
       const saving = originalPrice > promotionalPrice ? (originalPrice - promotionalPrice) : 0;
 
       let badgeText = 'REBAJA';
-      if (pr.discounted_type === 'percentage') {
-        badgeText = `${parseFloat(pr.discounted_value)}% DESCUENTO`;
-      } else if (pr.discounted_type === 'fixed') {
+      const discountType = pr.discounted_type || pr.discount_type;
+      const discountValue = pr.discounted_value ?? pr.discount_value;
+      if (discountType === 'percentage') {
+        badgeText = `${parseFloat(discountValue) || 0}% DESCUENTO`;
+      } else if (discountType === 'fixed') {
         badgeText = 'DESCUENTO DIRECTO';
       }
 
@@ -348,9 +375,9 @@ export class Api {
         rawId: pr.id,
         type: 'discount',
         isCombo: false,
-        title: pr.name || 'Rebaja Especial',
+        title: pr.name || pr.title || 'Rebaja Especial',
         name: pr.name || 'Rebaja Especial',
-        productName: firstProd?.product_name || pr.name,
+        productName: firstProd?.product_name || pr.name || pr.title || 'Producto en promoción',
         description: pr.description || '',
         tagline: pr.description || '',
         promoPrice: promotionalPrice,
@@ -360,7 +387,6 @@ export class Api {
         items,
         badge: badgeText,
         badgeColor: 'neon-cyan',
-        sku: firstProd?.product ? `PRD-00${firstProd.product}` : `DCT-${pr.id}`,
         stockNote: 'REBAJA APLICADA EN BODEGA',
         image: img,
         icon: pr.icon || 'percent'
@@ -382,13 +408,13 @@ export class Api {
         })
       : (Array.isArray(pr.items) ? pr.items : []);
 
-    if (!img) {
-      const itemWithImg = items.find(i => i.image);
+    if (!isUsableImageUrl(img)) {
+      const itemWithImg = items.find(i => isUsableImageUrl(i.image));
       img = itemWithImg ? itemWithImg.image : '';
     }
 
     items.forEach(i => {
-      if (!i.image) i.image = img || '';
+      if (!isUsableImageUrl(i.image)) i.image = isUsableImageUrl(img) ? img : '';
     });
 
     const promoPrice = typeof pr.price === 'string'
@@ -408,7 +434,7 @@ export class Api {
       type: 'combo',
       isCombo: true,
       title: pr.name || pr.title || 'Combo Promocional',
-      name: pr.name || pr.title,
+      name: pr.name || pr.title || 'Combo Promocional',
       description: pr.description || '',
       promoPrice,
       price: promoPrice,

@@ -154,7 +154,7 @@
       </aside>
 
       <!-- Right Column: Toolbar + Product Grid -->
-      <div class="flex flex-col gap-6">
+      <div class="flex flex-col gap-6 min-w-0">
         <!-- Mobile Filters Strip (Visible en móvil antes de productos) -->
         <div class="mobile-filters-bar" id="mobileFiltersBar">
           <div class="mobile-filter-col">
@@ -193,26 +193,12 @@
             Cargando productos...
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-2">
-              <label for="catalogPageSizeSelect" class="text-xs text-gray-500 uppercase font-bold shrink-0">Mostrar:</label>
-              <select id="catalogPageSizeSelect" class="bg-slate-surface text-xs font-bold text-deep-obsidian h-9 px-3 rounded-lg border border-slate-border outline-none focus:border-electric-blue">
-                <option value="12">12 / pág</option>
-                <option value="24">24 / pág</option>
-                <option value="36">36 / pág</option>
-                <option value="48">48 / pág</option>
-              </select>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <label for="catalogSortSelect" class="text-xs text-gray-500 uppercase font-bold shrink-0">Ordenar por:</label>
-              <select id="catalogSortSelect" class="bg-slate-surface text-xs font-bold text-deep-obsidian h-9 px-3 rounded-lg border border-slate-border outline-none focus:border-electric-blue">
-                <option value="default">Relevancia de Bodega</option>
-                <option value="popular">Más Cotizados</option>
-                <option value="price-asc">Precio: Menor a Mayor</option>
-                <option value="price-desc">Precio: Mayor a Menor</option>
-              </select>
-            </div>
+          <div class="flex flex-col items-stretch sm:flex-row sm:items-center gap-1.5 sm:gap-3 w-full sm:w-auto">
+            <label for="catalogSortSelect" class="text-xs text-gray-500 uppercase font-bold shrink-0">Ordenar por:</label>
+            <select id="catalogSortSelect" class="bg-slate-surface text-xs font-bold text-deep-obsidian h-9 px-3 rounded-lg border border-slate-border outline-none focus:border-electric-blue w-full sm:w-auto min-w-0 max-w-full">
+              <option value="default">Relevancia de Bodega</option>
+              <option value="popular">Más Cotizados</option>
+            </select>
           </div>
         </div>
 

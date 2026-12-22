@@ -128,8 +128,8 @@ export const SpecialDatesView = {
         </div>
 
         <!-- MODAL PARA CREAR / EDITAR FECHA COMERCIAL -->
-        <div id="modal-date" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-[99999] flex items-center justify-center p-4 hidden">
-          <div class="bg-white rounded-2xl shadow-2xl border border-slate-border w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div id="modal-date" class="fixed inset-0 bg-black/65 backdrop-blur-sm z-[99999] flex items-center justify-center p-3 sm:p-4 hidden">
+          <div class="bg-white rounded-2xl shadow-2xl border border-slate-border w-full max-w-md max-h-[calc(100vh-1.5rem)] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div class="p-5 border-b border-slate-border flex items-center justify-between bg-slate-50">
               <div class="flex items-center gap-2">
                 <span class="material-symbols-outlined text-electric-blue text-xl">event</span>
@@ -140,7 +140,7 @@ export const SpecialDatesView = {
               </button>
             </div>
 
-            <form id="form-special-date" class="p-6 space-y-4">
+            <form id="form-special-date" class="p-4 sm:p-5 space-y-4 max-h-[calc(100vh-8.5rem)] overflow-y-auto overscroll-contain">
               <input type="hidden" id="input-date-id" value="">
 
               <div>

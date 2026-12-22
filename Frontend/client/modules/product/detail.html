@@ -48,13 +48,15 @@
   <main class="detail-page pb-20">
     <!-- Breadcrumb & Indicator -->
     <section class="bg-white border-b border-slate-border py-2.5">
-      <div class="max-w-[80rem] mx-auto px-6 flex items-center justify-between gap-4 flex-wrap text-sm">
-        <nav class="flex items-center gap-2 text-gray-500">
-          <a href="../../../index.html" class="hover:text-electric-blue">Inicio</a>
-          <span>/</span>
-          <a href="./product.html" class="hover:text-electric-blue">Catálogo</a>
-          <span>/</span>
-          <span class="font-bold text-deep-obsidian truncate max-w-xs md:max-w-md" id="breadcrumbCurrent">Cargando...</span>
+      <div class="max-w-[80rem] mx-auto px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 flex-wrap text-sm">
+        <nav class="flex items-center gap-2 text-gray-500 min-w-0 max-w-full">
+          <a href="../../../index.html" class="hover:text-electric-blue shrink-0">Inicio</a>
+          <span class="shrink-0">/</span>
+          <a href="./product.html" class="hover:text-electric-blue shrink-0">Catálogo</a>
+          <span class="shrink-0">/</span>
+          <a id="breadcrumbBackToPromo" href="../promociones/promociones.html" class="hover:text-electric-blue shrink-0" style="display:none">Volver a la promoción</a>
+          <span id="breadcrumbPromoSeparator" class="shrink-0" style="display:none">/</span>
+          <span class="font-bold text-deep-obsidian truncate max-w-[160px] sm:max-w-xs md:max-w-md" id="breadcrumbCurrent">Cargando...</span>
         </nav>
         <div class="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full">
           <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
@@ -64,10 +66,10 @@
     </section>
 
     <!-- Main Product Stage -->
-    <section class="max-w-[80rem] mx-auto px-6 pt-3 pb-6">
+    <section class="max-w-[80rem] mx-auto px-4 sm:px-6 pt-3 pb-6">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <!-- Left: Image Gallery & Badges (7 cols) -->
-        <div class="lg:col-span-7 detail-stage-box">
+        <div class="lg:col-span-7 detail-stage-box min-w-0">
           <div class="detail-gallery-main relative">
             <span class="detail-gallery-badge" id="detailBadge">LÍNEA PREMIUM</span>
             
@@ -95,7 +97,7 @@
             <div id="detailZoomLens" class="detail-zoom-lens" aria-hidden="true"></div>
           </div>
 
-          <div class="p-3.5 bg-slate-surface border-t border-slate-border flex items-center justify-between text-xs text-gray-600">
+          <div class="p-3.5 bg-slate-surface border-t border-slate-border flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
             <div class="flex items-center gap-2">
               <span class="material-symbols-outlined text-electric-blue text-[18px]">verified</span>
               <span>Verificado y revisión en el local</span>
@@ -108,7 +110,7 @@
         </div>
 
         <!-- Right: Specs & WhatsApp Station (5 cols) -->
-        <div class="lg:col-span-5 relative bg-white border border-slate-border rounded-3xl p-6 md:p-8 flex flex-col justify-between shadow-sm detail-specs-panel">
+        <div class="lg:col-span-5 relative bg-white border border-slate-border rounded-3xl p-4 sm:p-6 md:p-8 flex flex-col justify-between shadow-sm detail-specs-panel min-w-0">
           
           <!-- Product Permanent Header (ALWAYS visible, NEVER covered by the zoom visor!) -->
           <div class="detail-product-header">
@@ -129,7 +131,7 @@
               <div class="detail-zoom-header">
                 <span class="detail-zoom-badge">
                   <span class="material-symbols-outlined text-[16px]">zoom_in</span>
-                  <span>Lupa de Inspección HD (2.5x)</span>
+                  <span>Inspección con Lupa</span>
                 </span>
                 <span class="text-[11px] text-gray-400 font-medium">Sincronización 1:1</span>
               </div>
@@ -165,7 +167,7 @@
                     <span class="material-symbols-outlined text-[14px]">arrow_downward</span>
                   </a>
                 </div>
-                <div id="detailMainFeaturesGrid" class="grid grid-cols-2 gap-2.5">
+                <div id="detailMainFeaturesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <!-- Injected dynamically by detail.js: Marca, Capacidad, Voltaje, Medidas, etc. -->
                 </div>
               </div>
@@ -190,18 +192,18 @@
                   href="#"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="btn-card-quote h-12 text-base justify-center shadow-lg hover:shadow-xl"
+                  class="btn-card-quote min-h-[3rem] h-auto py-2 px-3 text-sm sm:text-base text-center whitespace-normal justify-center shadow-lg hover:shadow-xl"
                 >
-                  <span class="material-symbols-outlined text-[24px]">chat</span>
+                  <span class="material-symbols-outlined text-[22px] shrink-0">chat</span>
                   <span>Cotizar Inmediatamente vía WhatsApp</span>
                 </a>
 
                 <button
                   id="btnDetailAddToCart"
                   type="button"
-                  class="h-12 rounded-xl bg-electric-blue hover:bg-blue-700 text-white font-['Outfit'] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer"
+                  class="min-h-[3rem] h-auto py-2 px-3 rounded-xl bg-electric-blue hover:bg-blue-700 text-white font-['Outfit'] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer text-center"
                 >
-                  <span class="material-symbols-outlined text-[20px]">add_shopping_cart</span>
+                  <span class="material-symbols-outlined text-[20px] shrink-0">add_shopping_cart</span>
                   <span>Añadir a Lista de Cotización</span>
                 </button>
 
@@ -219,8 +221,8 @@
     </section>
 
     <!-- Technical Specs Table Section (Demás Ficha Técnica) -->
-    <section class="max-w-[80rem] mx-auto px-6 py-6" id="sectionSpecsTable">
-      <div class="bg-white border border-slate-border rounded-3xl p-6 md:p-8 shadow-sm">
+    <section class="max-w-[80rem] mx-auto px-4 sm:px-6 py-6" id="sectionSpecsTable">
+      <div class="bg-white border border-slate-border rounded-3xl p-4 sm:p-6 md:p-8 shadow-sm">
         <h2 class="font-['Outfit'] font-extrabold text-xl text-deep-obsidian mb-4 flex items-center gap-2">
           <span class="material-symbols-outlined text-electric-blue">table_chart</span>
           <span>Ficha Técnica Completa &amp; Parámetros de Ingeniería</span>
@@ -234,8 +236,8 @@
     </section>
 
     <!-- Comments Section -->
-    <section class="max-w-[80rem] mx-auto px-6 py-8">
-      <div class="bg-white border border-slate-border rounded-3xl p-6 md:p-8 shadow-sm">
+    <section class="max-w-[80rem] mx-auto px-4 sm:px-6 py-8">
+      <div class="bg-white border border-slate-border rounded-3xl p-4 sm:p-6 md:p-8 shadow-sm">
         <div class="flex items-center justify-between gap-4 mb-6 flex-wrap">
           <h2 class="font-['Outfit'] font-extrabold text-xl md:text-2xl text-deep-obsidian flex items-center gap-2">
             <span class="material-symbols-outlined text-electric-blue">reviews</span>
@@ -245,11 +247,11 @@
         </div>
 
         <div class="grid grid-cols-1 xl:grid-cols-[380px_1fr] gap-6">
-          <form id="productCommentForm" class="comment-form">
+          <form id="productCommentForm" class="comment-form min-w-0">
             <div class="comment-form-grid" style="grid-template-columns: 1fr;">
               <label>
-                <span>Tu nombre</span>
-                <input id="commentName" type="text" placeholder="Ej: María G." maxlength="40">
+                <span>Tu nombre (opcional)</span>
+                <input id="commentName" type="text" placeholder="Ej: María G. (opcional)" maxlength="40">
               </label>
             </div>
 
@@ -264,7 +266,7 @@
             </button>
           </form>
 
-          <div>
+          <div class="min-w-0">
             <div id="commentsList" class="comments-list" aria-live="polite"></div>
           </div>
         </div>
@@ -272,8 +274,8 @@
     </section>
 
     <!-- Related Products -->
-    <section class="max-w-[80rem] mx-auto px-6 py-8">
-      <div class="flex items-center justify-between mb-6">
+    <section class="max-w-[80rem] mx-auto px-4 sm:px-6 py-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <span class="text-xs font-bold text-electric-blue uppercase tracking-widest">Sugerencias de Bodega</span>
           <h2 class="font-['Outfit'] font-extrabold text-2xl text-deep-obsidian">Equipos Complementarios</h2>

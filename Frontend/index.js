@@ -54,26 +54,39 @@ function renderBenefits() {
 // ==========================================================================
 let backendCombosList = [];
 
+function safeOfferText(value, fallback = '') {
+  if (typeof value !== 'string') return fallback;
+  const clean = value.trim();
+  if (!clean || ['undefined', 'null', 'nan'].includes(clean.toLowerCase())) return fallback;
+  return clean;
+}
+
 function createComboCardHTML(combo) {
   const isCombo = Boolean(combo.isCombo || combo.type === 'combo');
-  const items = Array.isArray(combo.items) ? combo.items : [];
-  const includedItemsText = items.map(i => i.name).join(", ");
+  combo.title = safeOfferText(combo.title, safeOfferText(combo.name, isCombo ? 'Combo Promocional' : 'Promoción Especial'));
+  combo.description = combo.description || combo.tagline || '';
+  combo.badge = combo.badge || (isCombo ? 'COMBO ESTRELLA' : 'REBAJA FLASH');
+  combo.productName = combo.productName || combo.product?.name || combo.name || 'Producto en promoción';
+  combo.image = combo.image || combo.image_url || combo.product?.image || '';
+  const items = Array.isArray(combo.items) ? combo.items.slice(0, 3) : [];
+  const includedItemsText = items.map(i => safeOfferText(i.name, 'Producto incluido')).join(", ");
   
   let waMsg = '';
   if (isCombo) {
     waMsg = window.CONFIG?.whatsappTemplates?.comboQuote
-      ? window.CONFIG.whatsappTemplates.comboQuote(combo.title, combo.sku, includedItemsText)
+      ? window.CONFIG.whatsappTemplates.comboQuote(combo.title, includedItemsText)
       : `¡Hola El Vecino! Me interesa cotizar el combo: ${combo.title}`;
   } else {
-    waMsg = `¡Hola El Vecino! Me interesa la oferta con rebaja de: ${combo.productName || combo.title} (SKU: ${combo.sku || combo.id}).`;
+    waMsg = `¡Hola El Vecino! Me interesa la oferta con rebaja de: ${combo.productName || combo.title}.`;
   }
   const waLink = getWhatsAppLink(waMsg);
+  const detailUrl = `./client/modules/promociones/promociones-detalle.html?id=${encodeURIComponent(combo.id)}`;
   const iconName = isCombo ? 'auto_awesome' : 'percent';
   const badgeClass = combo.badgeColor || (isCombo ? 'neon-magenta' : 'neon-cyan');
 
   return `
     <article class="combo-card combo-card-duo">
-      <div class="combo-duo-img-box" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6); min-height: 180px; position: relative;">
+      <div class="combo-duo-img-box" onclick="window.location.href='${detailUrl}'" style="cursor: pointer; display: flex; align-items: center; justify-content: center; background: #FFFFFF; height: 130px; position: relative;" title="Ver detalle de la promoción">
         ${combo.image ? `
           <img class="combo-duo-img" src="${combo.image}" alt="${combo.title}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
           <div class="no-img-placeholder" style="display: none; height: 180px; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
@@ -87,7 +100,6 @@ function createComboCardHTML(combo) {
           </div>
         `}
         <div class="combo-duo-badges">
-          <span class="badge badge-${badgeClass}">
             <span class="material-symbols-outlined">${iconName}</span>
             <span>${combo.badge || (isCombo ? 'COMBO BODEGA' : 'REBAJA FLASH')}</span>
           </span>
@@ -95,7 +107,7 @@ function createComboCardHTML(combo) {
       </div>
 
       <div class="combo-duo-body">
-        <h3 class="combo-duo-title">${combo.title}</h3>
+        <h3 class="combo-duo-title" onclick="window.location.href='${detailUrl}'" style="cursor: pointer;" title="Ver detalle de la promoción">${combo.title}</h3>
         <p class="combo-duo-tagline">${combo.description || combo.tagline || ''}</p>
 
         ${isCombo ? (items.length > 0 ? `
@@ -128,7 +140,11 @@ function createComboCardHTML(combo) {
         `}
 
         <div class="combo-duo-footer">
-          <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn btn-neon-cyan btn-combo-quote w-full justify-center">
+          <a href="${detailUrl}" class="btn btn-outline btn-combo-quote" style="color: var(--pure-white); border-color: rgba(255,255,255,0.2); flex: 1; justify-content: center;" title="Ver ficha completa">
+            <span class="material-symbols-outlined">visibility</span>
+            <span>Ver detalle</span>
+          </a>
+          <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn btn-neon-cyan btn-combo-quote" style="flex: 1; justify-content: center;">
             <span class="material-symbols-outlined">chat</span>
             <span>${isCombo ? 'Cotizar Combo' : 'Cotizar Rebaja'}</span>
           </a>
@@ -140,18 +156,19 @@ function createComboCardHTML(combo) {
 
 function createPromotionHeroCardHTML(combo) {
   const isCombo = Boolean(combo.isCombo || combo.type === 'combo');
-  const items = Array.isArray(combo.items) ? combo.items : [];
-  const includedItemsText = items.map(i => i.name).join(", ");
+  const items = Array.isArray(combo.items) ? combo.items.slice(0, 3) : [];
+  const includedItemsText = items.map(i => safeOfferText(i.name, 'Producto incluido')).join(", ");
   
   let waMsg = '';
   if (isCombo) {
     waMsg = window.CONFIG?.whatsappTemplates?.comboQuote
-      ? window.CONFIG.whatsappTemplates.comboQuote(combo.title, combo.sku, includedItemsText)
+      ? window.CONFIG.whatsappTemplates.comboQuote(combo.title, includedItemsText)
       : `¡Hola El Vecino! Me interesa cotizar el combo: ${combo.title}`;
   } else {
-    waMsg = `¡Hola El Vecino! Me interesa la oferta con rebaja de: ${combo.productName || combo.title} (SKU: ${combo.sku || combo.id}).`;
+    waMsg = `¡Hola El Vecino! Me interesa la oferta con rebaja de: ${combo.productName || combo.title}.`;
   }
   const waLink = getWhatsAppLink(waMsg);
+  const detailUrl = `./client/modules/promociones/promociones-detalle.html?id=${encodeURIComponent(combo.id)}`;
   const iconName = isCombo ? 'auto_awesome' : 'percent';
   const badgeClass = combo.badgeColor || (isCombo ? 'neon-magenta' : 'neon-cyan');
 
@@ -165,7 +182,7 @@ function createPromotionHeroCardHTML(combo) {
               <span>${combo.badge || (isCombo ? 'COMBO MAYORISTA' : 'REBAJA FLASH')}</span>
             </span>
           </div>
-          <h3 class="combo-title">${combo.title}</h3>
+          <h3 class="combo-title" onclick="window.location.href='${detailUrl}'" style="cursor: pointer;" title="Ver detalle de la promoción">${combo.title}</h3>
           <p class="combo-tagline">${combo.description || combo.tagline || ''}</p>
 
           ${isCombo ? (items.length > 0 ? `
@@ -196,6 +213,10 @@ function createPromotionHeroCardHTML(combo) {
           `}
 
           <div class="flex flex-wrap gap-sm" style="margin-top: 1rem;">
+            <a href="${detailUrl}" class="btn btn-outline btn-lg">
+              <span class="material-symbols-outlined">visibility</span>
+              <span>Ver detalle completo</span>
+            </a>
             <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn btn-neon-cyan btn-lg">
               <span class="material-symbols-outlined">chat</span>
               <span>${isCombo ? 'Cotizar Combo por WhatsApp' : 'Cotizar Rebaja por WhatsApp'}</span>
@@ -203,7 +224,7 @@ function createPromotionHeroCardHTML(combo) {
           </div>
         </div>
 
-        <div class="combo-img-box" style="display: flex; align-items: center; justify-content: center; min-height: 240px; background: rgba(15, 23, 42, 0.6); position: relative;">
+        <div class="combo-img-box" onclick="window.location.href='${detailUrl}'" style="cursor: pointer; display: flex; align-items: center; justify-content: center; min-height: 240px; background: #FFFFFF; position: relative;" title="Ver detalle de la promoción">
           ${combo.image ? `
             <img class="combo-img" src="${combo.image}" alt="${combo.title}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
             <div class="no-img-placeholder" style="display: none; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);">
@@ -561,7 +582,7 @@ window.openProductModal = function(productId) {
   if (!modal || !modalContent) return;
 
   const waMsg = window.CONFIG?.whatsappTemplates?.productQuote
-    ? window.CONFIG.whatsappTemplates.productQuote(product.name, product.sku)
+    ? window.CONFIG.whatsappTemplates.productQuote(product.name)
     : `¡Hola El Vecino! Me interesa cotizar: ${product.name}`;
   const waLink = getWhatsAppLink(waMsg);
 

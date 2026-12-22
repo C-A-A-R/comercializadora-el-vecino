@@ -162,7 +162,14 @@ class SoftDeleteRestoreTest(TestCase):
     def test_restore_via_drf_api(self):
         """Verifica la restauración y actualización de un registro borrado a través del endpoint de la API REST."""
         from rest_framework.test import APIClient
+        from apps.user.models import User
         client = APIClient()
+        admin = User.objects.create_user(
+            username='base-api-admin',
+            email='base-api-admin@example.com',
+            password='test-password',
+        )
+        client.force_authenticate(admin)
 
         cat = Category.objects.create(category_name="Herramientas", description="Sin descripción")
         cat_id = cat.id
@@ -179,7 +186,14 @@ class SoftDeleteRestoreTest(TestCase):
     def test_active_duplicate_rejected_via_drf_api(self):
         """Verifica que intentar registrar un duplicado activo en la API REST devuelve error 400."""
         from rest_framework.test import APIClient
+        from apps.user.models import User
         client = APIClient()
+        admin = User.objects.create_user(
+            username='base-api-admin-duplicate',
+            email='base-api-admin-duplicate@example.com',
+            password='test-password',
+        )
+        client.force_authenticate(admin)
 
         Category.objects.create(category_name="Deportes", description="Ropa deportiva")
 

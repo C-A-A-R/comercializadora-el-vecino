@@ -5,10 +5,11 @@
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (window.Navbar) window.Navbar.mount('#navbar-mount', 'catalogo');
-  if (window.Footer) window.Footer.mount('#footer-mount');
+  if (window.Footer) window.Footer.mount('#footer-mount', 'catalogo');
 
   const urlParams = new URLSearchParams(window.location.search);
   const productId = urlParams.get('id');
+  const fromPromo = urlParams.get('fromPromo');
 
   let currentProduct = null;
   let quantity = 1;
@@ -72,7 +73,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <article class="comment-card">
             <div class="comment-header">
               <div>
-                <h3 class="font-bold text-sm text-deep-obsidian">Cliente Verificado</h3>
+                <h3 class="font-bold text-sm text-deep-obsidian">${r.customer_name}</h3>
                 <span class="text-xs text-gray-400">${dateStr}</span>
               </div>
               <div class="flex items-center text-amber-400 text-xs gap-0.5">
@@ -83,7 +84,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <span class="material-symbols-outlined text-[16px] fill-current">star</span>
               </div>
             </div>
-            <p class="text-sm text-gray-700 mt-2">${r.comment || ''}</p>
+            <p class="text-sm text-gray-700 mt-2">${r.comment}</p>
           </article>
         `;
       }).join('');
@@ -100,7 +101,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       event.preventDefault();
 
       const textInput = document.getElementById('commentText');
+      const nameInput = document.getElementById('commentName');
       const text = (textInput?.value || '').trim();
+      const customerName = (nameInput?.value || '').trim();
 
       if (!text) return;
       if (!currentProduct?.id) {
@@ -115,7 +118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
-        await window.ProductApi.createReview(currentProduct.id, text);
+        await window.ProductApi.createReview(currentProduct.id, text, customerName);
         if (window.Toast) {
           window.Toast.success('Tu comentario ha sido registrado con éxito.');
         }
@@ -181,6 +184,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderProductDetail(p) {
     if (!p) return;
     document.title = `${p.name} — Comercializadora EL VECINO`;
+
+    if (fromPromo) {
+      const backLink = document.getElementById('breadcrumbBackToPromo');
+      const separator = document.getElementById('breadcrumbPromoSeparator');
+      if (backLink) {
+        backLink.href = decodeURIComponent(fromPromo);
+        backLink.textContent = 'Volver al detalle de la promoción';
+        backLink.style.display = 'inline';
+      }
+      if (separator) separator.style.display = 'inline';
+    }
 
     // Breadcrumb
     const breadcrumbCurrent = document.getElementById('breadcrumbCurrent');
@@ -388,6 +402,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const msg = `¡Hola Comercializadora EL VECINO! Me interesa solicitar cotización del equipo: *${currentProduct.name}*. Cantidad: ${quantity} unidad(es).`;
         btnQuote.href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
       }
+
+      btnQuote.onclick = () => {
+        if (window.ProductCard?.trackQuote) {
+          window.ProductCard.trackQuote(currentProduct.id);
+        }
+      };
     }
   }
 
@@ -432,7 +452,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           zoomImage.style.backgroundImage = `url("${currentSrc}")`;
         }
 
-        const zoomFactor = 2.5;
+        const zoomFactor = 1.8;
         const lensW = Math.max(50, Math.min(imgRect.width * 0.7, canvasRect.width / zoomFactor));
         const lensH = Math.max(50, Math.min(imgRect.height * 0.7, canvasRect.height / zoomFactor));
         lens.style.width = `${Math.round(lensW)}px`;

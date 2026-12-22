@@ -8,12 +8,26 @@ document.addEventListener("DOMContentLoaded", () => {
   initApp();
 });
 
+function getActiveSection() {
+  const path = (window.location.pathname || '').toLowerCase().replace(/\\/g, '/');
+  const href = (window.location.href || '').toLowerCase();
+
+  if (path.includes('categoria') || href.includes('categorias')) return 'categorias';
+  if (path.includes('promocion') || href.includes('promociones')) return 'promociones';
+  if (path.includes('catalogo') || path.includes('/product/') || path.includes('product.html') || path.includes('detail.html') || href.includes('catalogo')) return 'catalogo';
+  if (path.includes('destacado') || href.includes('destacados')) return 'destacados';
+  if (path.includes('tiktok') || path.includes('video') || href.includes('tiktok')) return 'tiktok';
+  if (path.includes('contacto') || href.includes('contacto')) return 'contacto';
+  return 'inicio';
+}
+
 function initApp() {
+  const activeSection = getActiveSection();
   if (window.Navbar && document.getElementById("navbar-mount")) {
-    window.Navbar.mount("#navbar-mount", "inicio");
+    window.Navbar.mount("#navbar-mount", activeSection);
   }
   if (window.Footer && document.getElementById("footer-mount")) {
-    window.Footer.mount("#footer-mount", "inicio");
+    window.Footer.mount("#footer-mount", activeSection);
   }
   renderBenefits();
   renderFeaturedProducts();
@@ -114,7 +128,6 @@ function renderAllProducts(categoryFilter = "todas", searchQuery = "") {
     const q = searchQuery.toLowerCase().trim();
     filtered = filtered.filter(p => 
       p.name.toLowerCase().includes(q) || 
-      p.sku.toLowerCase().includes(q) || 
       p.brand.toLowerCase().includes(q)
     );
   }
@@ -141,7 +154,7 @@ function createProductCardHtml(product) {
     return window.ProductCard.renderHTML(product);
   }
 
-  const waMsg = CONFIG.whatsappTemplates.productQuote(product.name, product.sku);
+  const waMsg = CONFIG.whatsappTemplates.productQuote(product.name);
   const waLink = getWhatsAppLink(waMsg);
 
   let catName = product.categoryName;
@@ -169,7 +182,6 @@ function createProductCardHtml(product) {
       <div class="product-body">
         <div class="product-header-info">
           <span class="product-category text-electric-blue uppercase font-bold text-xs">${subcatName}</span>
-          ${product.sku ? `<span class="product-sku">SKU: ${product.sku}</span>` : ''}
         </div>
         <h3 class="product-name">${product.name}</h3>
         ${(product.description || product.summary) ? `
@@ -211,7 +223,7 @@ window.setCombosPreviewMode = function(mode) {
  */
 function createComboCardHTML(combo) {
   const includedItemsText = combo.items.map(i => i.name).join(", ");
-  const waMsg = CONFIG.whatsappTemplates.comboQuote(combo.title, combo.sku, includedItemsText);
+  const waMsg = CONFIG.whatsappTemplates.comboQuote(combo.title, includedItemsText);
   const waLink = getWhatsAppLink(waMsg);
 
   return `
@@ -263,7 +275,7 @@ function createComboCardHTML(combo) {
  */
 function createPromotionHeroCardHTML(combo) {
   const includedItemsText = combo.items.map(i => i.name).join(", ");
-  const waMsg = CONFIG.whatsappTemplates.comboQuote(combo.title, combo.sku, includedItemsText);
+  const waMsg = CONFIG.whatsappTemplates.comboQuote(combo.title, includedItemsText);
   const waLink = getWhatsAppLink(waMsg);
 
   return `
@@ -550,7 +562,7 @@ window.openComboModal = function(comboId) {
   if (!modal || !modalContent) return;
 
   const includedItemsText = combo.items.map(i => i.name).join(", ");
-  const waMsg = CONFIG.whatsappTemplates.comboQuote(combo.title, combo.sku, includedItemsText);
+  const waMsg = CONFIG.whatsappTemplates.comboQuote(combo.title, includedItemsText);
   const waLink = getWhatsAppLink(waMsg);
 
   modalContent.innerHTML = `
@@ -611,58 +623,87 @@ window.openComboModal = function(comboId) {
 };
 
 /**
- * Renderiza el formato TikTok / Vídeo Catálogo
+ * Renderiza el formato TikTok / Vídeo Catálogo conectado al Backend Django
  */
-function renderTikTokVideos() {
+async function renderTikTokVideos() {
   const container = document.getElementById("tiktokGrid");
   if (!container) return;
 
-  container.innerHTML = TIKTOK_DATA.map(video => {
-    const waMsg = `¡Hola El Vecino! Vi el video de ${video.title} (SKU: ${video.sku}) y deseo cotizarlo.`;
-    const waLink = getWhatsAppLink(waMsg);
+  try {
+    let rawVideos = [];
+    if (window.Api && typeof window.Api.get === "function") {
+      const response = await window.Api.get("/tiktok/videos/", { page: 1, page_size: 9 });
+      rawVideos = window.Api.extractResults ? window.Api.extractResults(response) : (response?.results || []);
+    } else {
+      const baseUrl = (window.CONFIG?.API_BASE_URL || "http://localhost:8000/api").replace(/\/+$/, "");
+      const res = await fetch(`${baseUrl}/tiktok/videos/?page=1&page_size=9`);
+      if (res.ok) {
+        const json = await res.json();
+        rawVideos = json?.results || (Array.isArray(json) ? json : []);
+      }
+    }
 
-    return `
-      <div class="tiktok-card">
-        <img class="tiktok-video-img" src="${video.videoThumbnail}" alt="${video.title}">
-        <div class="tiktok-overlay">
-          <div>
-            <span class="badge badge-neon-cyan">${video.tag}</span>
-          </div>
+    const videos = rawVideos
+      .map(v => (window.Api?.normalizeTikTokVideo ? window.Api.normalizeTikTokVideo(v) : v))
+      .filter(Boolean);
 
-          <div class="tiktok-stats">
-            <div class="tiktok-stat-btn">
-              <div class="tiktok-stat-icon">
-                <span class="material-symbols-outlined">favorite</span>
-              </div>
-              <span>${video.likes}</span>
-            </div>
-            <div class="tiktok-stat-btn">
-              <div class="tiktok-stat-icon">
-                <span class="material-symbols-outlined">chat_bubble</span>
-              </div>
-              <span>${video.comments}</span>
-            </div>
-            <div class="tiktok-stat-btn">
-              <div class="tiktok-stat-icon">
-                <span class="material-symbols-outlined">visibility</span>
-              </div>
-              <span>${video.views}</span>
-            </div>
-          </div>
+    if (videos.length === 0) {
+      container.innerHTML = `<p class="text-muted text-center" style="grid-column: 1 / -1; padding: 2rem 0;">No hay videos disponibles en este momento.</p>`;
+      return;
+    }
 
-          <div>
-            <span class="tiktok-author">${video.author}</span>
-            <h4 class="tiktok-title">${video.title}</h4>
-            <p class="tiktok-desc">${video.description}</p>
-            <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn btn-neon-cyan btn-full btn-sm">
-              <span class="material-symbols-outlined">chat</span>
-              <span>Cotizar este Producto</span>
-            </a>
+    container.innerHTML = videos.map(video => {
+      const thumb = video.thumbnail || video.cover_image_url || video.videoThumbnail || "";
+      const title = video.title || video.caption || "Video El Vecino";
+      const desc = video.description || video.caption || "";
+      const author = video.author || video.username || "@elvecino";
+      const tag = video.tag || "TikTok";
+      const likes = video.likes ?? video.like_count ?? 0;
+      const comments = video.comments ?? video.comment_count ?? 0;
+      const views = video.views ?? video.view_count ?? 0;
+
+      return `
+        <div class="tiktok-card">
+          ${thumb ? `<img class="tiktok-video-img" src="${thumb}" alt="${title}">` : ""}
+          <div class="tiktok-overlay">
+            <div>
+              <span class="badge badge-neon-cyan">${tag}</span>
+            </div>
+
+            <div class="tiktok-stats">
+              <div class="tiktok-stat-btn">
+                <div class="tiktok-stat-icon">
+                  <span class="material-symbols-outlined">favorite</span>
+                </div>
+                <span>${likes}</span>
+              </div>
+              <div class="tiktok-stat-btn">
+                <div class="tiktok-stat-icon">
+                  <span class="material-symbols-outlined">chat_bubble</span>
+                </div>
+                <span>${comments}</span>
+              </div>
+              <div class="tiktok-stat-btn">
+                <div class="tiktok-stat-icon">
+                  <span class="material-symbols-outlined">visibility</span>
+                </div>
+                <span>${views}</span>
+              </div>
+            </div>
+
+            <div>
+              <span class="tiktok-author">${author}</span>
+              <h4 class="tiktok-title">${title}</h4>
+              <p class="tiktok-desc">${desc}</p>
+            </div>
           </div>
         </div>
-      </div>
-    `;
-  }).join("");
+      `;
+    }).join("");
+  } catch (err) {
+    console.warn("[app.js] Error al cargar videos de TikTok:", err);
+    container.innerHTML = `<p class="text-muted text-center" style="grid-column: 1 / -1; padding: 2rem 0;">No se pudieron cargar los videos en este momento.</p>`;
+  }
 }
 
 /**
@@ -676,7 +717,7 @@ window.openProductModal = function(productId) {
   const modalContent = document.getElementById("modalContent");
   if (!modal || !modalContent) return;
 
-  const waMsg = CONFIG.whatsappTemplates.productQuote(product.name, product.sku);
+  const waMsg = CONFIG.whatsappTemplates.productQuote(product.name);
   const waLink = getWhatsAppLink(waMsg);
 
   modalContent.innerHTML = `
@@ -688,7 +729,6 @@ window.openProductModal = function(productId) {
         <div>
           <div class="flex items-center gap-xs">
             <span class="badge badge-${product.badgeColor}">${product.badge}</span>
-            <span class="badge badge-dark">SKU: ${product.sku}</span>
           </div>
           <h2 class="section-title" style="margin-top: var(--space-xs);">${product.name}</h2>
           <p class="section-subtitle">${product.summary}</p>
@@ -741,11 +781,10 @@ window.closeProductModal = function() {
 /**
  * Copia los detalles del combo al portapapeles
  */
-window.copyComboDetails = function(sku) {
-  const combo = COMBOS_DATA.find(c => c.sku === sku);
+window.copyComboDetails = function() {
   if (!combo) return;
 
-  const text = `${combo.title} (SKU: ${combo.sku})\nIncluye:\n${combo.items.map(i => `- ${i.name} (${i.detail})`).join("\n")}\nBonificación: ${combo.bonification}`;
+  const text = `${combo.title} \nIncluye:\n${combo.items.map(i => `- ${i.name} (${i.detail})`).join("\n")}\nBonificación: ${combo.bonification}`;
   navigator.clipboard.writeText(text).then(() => {
     alert("¡Ficha del combo copiada al portapapeles! Puedes pegarla en WhatsApp o enviarla a tu cliente.");
   });

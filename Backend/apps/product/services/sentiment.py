@@ -133,6 +133,47 @@ def _tokenize(text: str) -> list[str]:
     return tokens
 
 
+def is_meaningful_comment(text: str) -> bool:
+    """Valida que el comentario tenga contenido textual legible y no sea spam trivial."""
+    if not text or not isinstance(text, str):
+        return False
+
+    normalized = _normalize_text(text)
+    compact = re.sub(r'[^a-zñáéíóúü0-9]', '', normalized)
+    if len(compact) < 6:
+        return False
+
+    letters = re.findall(r'[a-zñáéíóúü]', compact)
+    if len(letters) < 4:
+        return False
+
+    digit_count = sum(char.isdigit() for char in compact)
+    letter_count = len(letters)
+    if digit_count >= letter_count:
+        return False
+
+    unique_letters = len(set(letters))
+    if unique_letters < 3:
+        return False
+
+    if re.search(r'(.)\1{4,}', normalized):
+        return False
+
+    tokens = _tokenize(text)
+    if not tokens:
+        return False
+
+    for token in tokens:
+        if len(token) >= 4 and len(set(token)) == 1:
+            return False
+
+    unique_tokens = len(set(tokens))
+    if len(tokens) >= 5 and unique_tokens == 1:
+        return False
+
+    return True
+
+
 def classify_comment(text: str) -> dict:
     """
     Clasifica el sentimiento de un comentario en español usando análisis léxico.

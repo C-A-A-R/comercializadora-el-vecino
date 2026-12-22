@@ -31,6 +31,13 @@ function normalizePromotion(p) {
       id: firstProd.product,
       name: firstProd.product_name || 'Producto en promoción',
       price: firstProd.product_price || 0,
+      original_price: firstProd.original_price || firstProd.product_price || 0,
+      price_usd: firstProd.original_price
+        ? Number(firstProd.original_price)
+        : (firstProd.product_price ? Number(firstProd.product_price) / 4200 : 0),
+      price_usd: firstProd.original_price
+        ? Number(firstProd.original_price)
+        : (firstProd.product_price ? Number(firstProd.product_price) / 4200 : 0),
       image: prodImage
     } : (p.product ? {
       id: p.product.id || p.product_id,
@@ -104,11 +111,17 @@ export const PromotionService = {
     if (data.product?.id || data.product_id) {
       payload.product_id = data.product?.id || data.product_id;
     }
-    if (data.image) {
-      payload.image = data.image;
+    let requestBody = payload;
+    if (data.imageFile instanceof File) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      formData.append('image', data.imageFile);
+      requestBody = formData;
     }
 
-    const response = await api.post('/promotions/discounted-promotions/', payload);
+    const response = await api.post('/promotions/discounted-promotions/', requestBody);
     return normalizePromotion(response);
   },
 
@@ -125,11 +138,17 @@ export const PromotionService = {
     if (data.product?.id || data.product_id) {
       payload.product_id = data.product?.id || data.product_id;
     }
-    if (data.image) {
-      payload.image = data.image;
+    let requestBody = payload;
+    if (data.imageFile instanceof File) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      formData.append('image', data.imageFile);
+      requestBody = formData;
     }
 
-    const response = await api.patch(`/promotions/discounted-promotions/${id}/`, payload);
+    const response = await api.patch(`/promotions/discounted-promotions/${id}/`, requestBody);
     return normalizePromotion(response);
   },
 

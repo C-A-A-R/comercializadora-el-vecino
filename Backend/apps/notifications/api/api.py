@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.permissions import AllowAny
+from apps.user.api.permisos import IsAdmin
 
 from apps.base.api import BaseViewSet
 from apps.notifications.models import SpecialCommercialDate, CommercialEventAlert
@@ -25,7 +25,7 @@ class SpecialCommercialDateViewSet(BaseViewSet):
     - Borrado lógico heredado de BaseViewSet.
     - Acciones para evaluar recordatorios bajo demanda o enviar alertas de prueba.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAdmin]
     queryset = SpecialCommercialDate.objects.all()
     serializer_class = SpecialCommercialDateSerializer
     filterset_fields = ['month', 'is_active']
@@ -84,7 +84,7 @@ class CommercialEventAlertViewSet(BaseViewSet):
     - Soporta marcar alertas leídas individualmente o en lote.
     - Permite emitir eventos personalizados desde cualquier app o cliente autorizado.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAdmin]
     queryset = CommercialEventAlert.objects.all()
     serializer_class = CommercialEventAlertSerializer
     filterset_fields = ['is_read', 'event_type', 'telegram_sent']
@@ -160,7 +160,7 @@ class NotificationStreamView(APIView):
     Permite al frontend web reaccionar de inmediato 'en vivo' a nuevas notificaciones
     sin requerir polling constante ni Websockets pesados con Redis.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAdmin]
 
     def get(self, request, *args, **kwargs):
         client_queue = register_client()

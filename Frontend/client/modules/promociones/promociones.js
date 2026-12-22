@@ -5,7 +5,7 @@
 
 document.addEventListener('DOMContentLoaded', async () => {
   if (window.Navbar) window.Navbar.mount('#navbar-mount', 'promociones');
-  if (window.Footer) window.Footer.mount('#footer-mount');
+  if (window.Footer) window.Footer.mount('#footer-mount', 'promociones');
 
   const promosContainer = document.getElementById('promotionsGrid');
 
@@ -46,22 +46,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     promosContainer.innerHTML = promos.map(promo => {
-      const formatFn = typeof window.CONFIG?.formatCurrency === 'function'
-        ? (val) => window.CONFIG.formatCurrency(val)
-        : (val) => `$ ${Number(val || 0).toLocaleString('es-CO')}`;
-      const formattedPromoPrice = formatFn(promo.promoPrice);
-      const formattedOriginal = formatFn(promo.originalPrice);
-      const formattedSaving = formatFn(promo.saving);
-
       const phone = window.CONFIG?.whatsappNumber || '584120000000';
       const waMsg = window.CONFIG?.whatsappTemplates?.comboQuote
         ? window.CONFIG.whatsappTemplates.comboQuote(promo.title, promo.sku, '')
         : `¡Hola El Vecino! Me interesa apartar la promo: ${promo.title}`;
       const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(waMsg)}`;
+      const detailUrl = `./promociones-detalle.html?id=${encodeURIComponent(promo.id)}`;
 
       return `
         <div class="promo-card">
-          <div class="relative w-full aspect-video bg-slate-surface overflow-hidden flex items-center justify-center p-4">
+          <a href="${detailUrl}" class="relative w-full aspect-video bg-slate-surface overflow-hidden flex items-center justify-center p-4" title="Ver detalle de ${promo.title}">
             <span class="absolute top-3 left-3 bg-neon-magenta text-white font-['Outfit'] font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wider shadow">
               ${promo.badge || 'PROMO EXCLUSIVA'}
             </span>
@@ -71,7 +65,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             ` : `
               <div class="no-img-placeholder" style="display: flex; height: 100%; width: 100%; align-items: center; justify-content: center; flex-direction: column; color: var(--text-muted);"><span class="material-symbols-outlined" style="font-size: 48px; color: #ff007f; opacity: 0.6;">${promo.icon || 'local_offer'}</span><span style="font-size: 11px; margin-top: 4px;">Sin Imagen</span></div>
             `}
-          </div>
+          </a>
 
           <div class="p-6 flex flex-col justify-between flex-1 gap-4">
             <div>
@@ -88,19 +82,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
 
             <div>
-              <div class="p-3 bg-blue-50/60 rounded-xl mb-4 flex items-center justify-between">
-                <div>
-                  <div class="text-xs text-gray-500">Precio Promo:</div>
-                  <div class="font-['Outfit'] font-extrabold text-xl text-deep-obsidian">${formattedPromoPrice}</div>
-                  <div class="text-xs text-gray-400 line-through">${formattedOriginal}</div>
-                </div>
-                <div class="text-right">
-                  <span class="inline-block bg-emerald-100 text-emerald-700 text-xs font-bold px-2 py-1 rounded-md">
-                    Ahorras ${formattedSaving}
-                  </span>
-                </div>
-              </div>
-
               <a
                 href="${waUrl}"
                 target="_blank"
@@ -109,6 +90,10 @@ document.addEventListener('DOMContentLoaded', async () => {
               >
                 <span class="material-symbols-outlined text-[20px]">chat</span>
                 <span>Apartar Promo vía WhatsApp</span>
+              </a>
+              <a href="${detailUrl}" class="promo-back-btn w-full justify-center h-12 text-sm" style="display:flex;margin-top:.65rem">
+                <span class="material-symbols-outlined text-[20px]">visibility</span>
+                <span>Ver detalle completo</span>
               </a>
             </div>
           </div>

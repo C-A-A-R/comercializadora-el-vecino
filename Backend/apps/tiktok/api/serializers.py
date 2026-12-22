@@ -106,7 +106,7 @@ class TikTokSyncTriggerSerializer(serializers.Serializer):
     """Payload opcional para disparar el scraper incremental manualmente."""
 
     username = serializers.CharField(required=False, allow_blank=True, max_length=100)
-    full_sync = serializers.BooleanField(required=False, default=False)
+    full_sync = serializers.BooleanField(required=False, default=True)
     verify_deleted = serializers.BooleanField(required=False, default=False)
     max_videos = serializers.IntegerField(required=False, min_value=1, max_value=500)
 

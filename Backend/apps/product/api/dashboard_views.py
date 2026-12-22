@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import permissions, status
 
-from apps.product.models import Product, ProductViewLog, ProductReview
+from apps.product.models import Product, ProductViewLog, ProductQuoteLog, ProductReview
 
 
 class DashboardSummaryAPIView(APIView):
@@ -162,11 +162,29 @@ class DashboardSummaryAPIView(APIView):
         # Tasa de cambio de referencia
         tasa_cambio = 4200.00
 
+        quote_products = active_products.annotate(
+            consultas_count=Count('quote_logs', filter=Q(quote_logs__is_deleted=False), distinct=True)
+        ).filter(consultas_count__gt=0).order_by('-consultas_count', '-total_views')[:5]
+
+        whatsapp_top_consulted = []
+        total_quotes = ProductQuoteLog.objects.filter(is_deleted=False).count()
+        for index, p in enumerate(quote_products):
+            porcentaje = round((p.consultas_count / total_quotes * 100), 1) if total_quotes else 0
+            whatsapp_top_consulted.append({
+                'id': p.id,
+                'name': p.product_name,
+                'brand': p.brand or '',
+                'category': p.categories.first().category_name if p.categories.exists() else 'Electrodoméstico',
+                'consultas_count': p.consultas_count,
+                'porcentaje': porcentaje,
+                'tendencia': 'Más cotizado' if index == 0 else 'Frecuente',
+            })
+
         data = {
             'total_productos': total_products,
             'total_views_catalog': total_views_catalog,
             'stock_critico': stock_critico,
-            'clics_whatsapp': 142,
+            'clics_whatsapp': total_quotes,
             'valor_catalogo_usd': valor_catalogo_usd,
             'tasa_cambio': tasa_cambio,
             'satisfaction_index': {
@@ -187,6 +205,7 @@ class DashboardSummaryAPIView(APIView):
             'top_5_featured': top_5_featured,
             'top_viewed': top_5_featured,  # Compatibilidad con código previo
             'complaint_alerts': complaint_alerts,
+            'whatsapp_top_consulted': whatsapp_top_consulted,
         }
 
         return Response(data, status=status.HTTP_200_OK)

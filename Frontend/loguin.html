@@ -30,8 +30,8 @@
       <!-- Brand Header -->
       <div class="text-center mb-6">
         <a href="./index.html" class="inline-flex items-center gap-3 justify-center mb-3">
-          <div class="w-11 h-11 rounded-xl bg-black border border-white/20 flex items-center justify-center text-[#0800FF] shadow-lg">
-            <span class="material-symbols-outlined text-[24px]">bolt</span>
+          <div class="logo w-11 h-11 rounded-xl bg-black border border-white/20 flex items-center justify-center text-[#0800FF] shadow-lg">
+            <img src="./assets/images/logo.jpg" alt="EL VECINO — Electro &amp; Hogar" loading="eager">
           </div>
           <div class="text-left">
             <span class="font-['Outfit'] font-extrabold text-xl text-white block leading-none">EL VECINO</span>
@@ -39,23 +39,10 @@
           </div>
         </a>
         <h1 class="font-['Outfit'] font-extrabold text-2xl text-white tracking-tight">Portal de Acceso</h1>
-        <p class="text-xs text-gray-400 mt-1">Autenticación segura con firma criptográfica JWT</p>
       </div>
 
       <!-- Active Session Alert Box -->
       <div id="sessionStatusBox" style="display:none;"></div>
-
-      <!-- Role Selector Tabs -->
-      <div class="login-role-tabs">
-        <button type="button" class="login-role-btn active" data-role="admin">
-          <span class="material-symbols-outlined text-[16px] align-middle mr-1">shield_person</span>
-          <span>Administrador B2B</span>
-        </button>
-        <button type="button" class="login-role-btn" data-role="cliente">
-          <span class="material-symbols-outlined text-[16px] align-middle mr-1">person</span>
-          <span>Cliente Mayorista</span>
-        </button>
-      </div>
 
       <!-- Login Form -->
       <form id="loginForm" onsubmit="return false;">
@@ -77,9 +64,6 @@
         <div class="login-input-group">
           <div class="flex items-center justify-between mb-1">
             <label class="login-input-label mb-0" for="loginPassword">Contraseña de Seguridad</label>
-            <a href="https://wa.me/573001234567?text=Hola,%20deseo%20recuperar%20mi%20clave%20de%20acceso" target="_blank" class="text-[11px] text-cyan-400 hover:underline">
-              ¿Olvidaste tu clave?
-            </a>
           </div>
           <div class="login-input-wrapper">
             <span class="material-symbols-outlined login-input-icon">lock</span>

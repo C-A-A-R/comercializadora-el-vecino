@@ -153,6 +153,13 @@ class NotificationAPITests(APITestCase):
     """Pruebas de los endpoints DRF en /api/notifications/."""
 
     def setUp(self):
+        from apps.user.models import User
+        self.admin = User.objects.create_user(
+            username='notification-admin',
+            email='notification-admin@example.com',
+            password='test-password',
+        )
+        self.client.force_authenticate(self.admin)
         self.date_obj = SpecialCommercialDate.objects.create(
             name="San Valentín API Test",
             slug="san-valentin-api-test",

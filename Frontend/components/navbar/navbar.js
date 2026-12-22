@@ -101,12 +101,55 @@ const Navbar = {
   },
 
   /**
+   * Detecta automáticamente la ruta activa analizando la URL actual o la sugerencia provista
+   * @param {string} [suggestedPath] - Ruta sugerida
+   * @returns {string} Ruta activa resuelta
+   */
+  determineActivePath(suggestedPath) {
+    // 1. Si se provee una ruta explícita válida (distinta a 'auto'), respetarla de forma prioritaria
+    if (suggestedPath && suggestedPath !== 'auto') {
+      return suggestedPath;
+    }
+
+    let path = '';
+    let href = '';
+    try {
+      path = decodeURIComponent(window.location.pathname || '').toLowerCase().replace(/\\/g, '/');
+      href = decodeURIComponent(window.location.href || '').toLowerCase();
+    } catch (e) {
+      path = (window.location.pathname || '').toLowerCase().replace(/\\/g, '/');
+      href = (window.location.href || '').toLowerCase();
+    }
+
+    // 2. Auto-detección mediante análisis de la URL/archivo actual
+    if (path.includes('categoria') || href.includes('categoria')) {
+      return 'categorias';
+    }
+    if (path.includes('promocion') || href.includes('promocion')) {
+      return 'promociones';
+    }
+    if (path.includes('catalogo') || path.includes('/product/') || path.includes('product.html') || path.includes('detail.html') || href.includes('catalogo')) {
+      return 'catalogo';
+    }
+    if (path.includes('tiktok') || path.includes('video') || href.includes('tiktok')) {
+      return 'tiktok';
+    }
+    if (path.includes('contacto') || href.includes('contacto')) {
+      return 'contacto';
+    }
+
+    return 'inicio';
+  },
+
+  /**
    * Mounts the navbar into target selector or prepends to body
    * @param {string} selector - Selector of mounting element (default: '#navbar-mount')
-   * @param {string} activePath - Active route key: 'inicio' | 'promociones' | 'catalogo' | 'categorias' | 'destacados' | 'tiktok' | 'contacto'
+   * @param {string} activePath - Active route key: 'inicio' | 'promociones' | 'catalogo' | 'categorias' 'tiktok' | 'contacto' | 'auto'
    */
-  mount(selector = '#navbar-mount', activePath = 'inicio') {
-    this.activePath = activePath;
+  mount(selector = '#navbar-mount', activePath = 'auto') {
+    const resolvedPath = this.determineActivePath(activePath);
+    this.activePath = resolvedPath;
+    activePath = resolvedPath;
 
     // Calcular rutas relativas según el nivel de anidación de la pantalla actual
     const rootPrefix = this.getRootPrefix();
@@ -172,7 +215,7 @@ const Navbar = {
           <nav class="desktop-nav">
             <ul class="nav-links">
               <li><a href="${rootPrefix}index.html" class="nav-link ${activePath === 'inicio' ? 'active' : ''}">Inicio</a></li>
-              <li class="nav-item-promo" id="navItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
+              <!-- <li class="nav-item-promo" id="navItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li> -->
               <li><a href="${catalogUrl}" class="nav-link ${activePath === 'catalogo' ? 'active' : ''}">Catálogo</a></li>
               <li><a href="${rootPrefix}categorias.html" class="nav-link ${activePath === 'categorias' ? 'active' : ''}">Categorías</a></li>
               <li><a href="${tiktokUrl}" class="nav-link ${activePath === 'tiktok' ? 'active' : ''}">Vídeo Catálogo</a></li>
@@ -325,10 +368,9 @@ const Navbar = {
           <ul class="mobile-nav-links">
             <li><a href="${rootPrefix}index.html" class="mobile-nav-link ${activePath === 'inicio' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-cyan">home</span> Inicio</a></li>
             <li><a href="javascript:void(0)" class="mobile-nav-link" onclick="closeMobileOverlays(); Navbar.openCart();"><span class="material-symbols-outlined text-electric-blue">shopping_cart</span> <span style="flex:1;">Lista de Cotización</span> <span class="cart-count-pill mobile-drawer-cart-pill" id="mobileDrawerCartPill">0</span></a></li>
-            <li class="mobile-nav-item-promo" id="mobileNavItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li>
+          <!--  <li class="mobile-nav-item-promo" id="mobileNavItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li> -->
             <li><a href="${catalogUrl}" class="mobile-nav-link ${activePath === 'catalogo' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">format_list_bulleted</span> Catálogo Técnico</a></li>
             <li><a href="${rootPrefix}categorias.html" class="mobile-nav-link ${activePath === 'categorias' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">grid_view</span> Categorías</a></li>
-            <li><a href="${rootPrefix}destacados.html" class="mobile-nav-link ${activePath === 'destacados' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">star</span> Destacados</a></li>
             <li><a href="${tiktokUrl}" class="mobile-nav-link ${activePath === 'tiktok' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">smart_display</span> Vídeo Catálogo</a></li>
             
             <!-- Contacto Desplegable / Acordeón Móvil (Redes Sociales) -->
@@ -411,9 +453,12 @@ const Navbar = {
     `;
 
     if (target.tagName && target.tagName.toLowerCase() === 'header') {
-      target.outerHTML = headerHtml;
+      target.outerHTML = `${headerHtml}<div class="header-spacer" aria-hidden="true"></div>`;
     } else {
-      target.innerHTML = headerHtml;
+      target.innerHTML = `
+        ${headerHtml}
+        <div class="header-spacer" aria-hidden="true"></div>
+      `;
     }
 
     this.ensureCartLoaded(rootPrefix);
@@ -998,36 +1043,36 @@ const Navbar = {
     }
 
     // 4. Combos y Promociones
-    if (results.combos.length > 0) {
-      html += `
-        <div class="search-group">
-          <div class="search-group-header promo-header">
-            <span class="material-symbols-outlined">local_fire_department</span>
-            <span>Combos & Promociones (${results.combos.length})</span>
-          </div>
-      `;
-      results.combos.forEach(cb => {
-        const promoHref = `${rootPrefix}promociones.html#${cb.id}`;
-        html += `
-          <a href="${promoHref}" class="search-result-item" onclick="window.closeMobileOverlays?.()">
-            <div class="search-item-thumb" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
-              ${cb.image ? `
-                <img src="${cb.image}" alt="${this.escapeHTML(cb.title || cb.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';">
-                <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
-              ` : `
-                <span class="material-symbols-outlined" style="font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
-              `}
-            </div>
-            <div class="search-item-details">
-              <span class="search-item-title">${this.escapeHTML(cb.title || cb.name)}</span>
-              <span class="search-item-meta text-neon-magenta font-semibold">${this.escapeHTML(cb.badge || '⚡ Combo Promocional')}</span>
-            </div>
-            <span class="material-symbols-outlined search-item-arrow">chevron_right</span>
-          </a>
-        `;
-      });
-      html += `</div>`;
-    }
+    // if (results.combos.length > 0) {
+    //   html += `
+    //     <div class="search-group">
+    //       <div class="search-group-header promo-header">
+    //         <span class="material-symbols-outlined">local_fire_department</span>
+    //         <span>Combos & Promociones (${results.combos.length})</span>
+    //       </div>
+    //   `;
+    //   results.combos.forEach(cb => {
+    //     const promoHref = `${rootPrefix}promociones.html#${cb.id}`;
+    //     html += `
+    //       <a href="${promoHref}" class="search-result-item" onclick="window.closeMobileOverlays?.()">
+    //         <div class="search-item-thumb" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
+    //           ${cb.image ? `
+    //             <img src="${cb.image}" alt="${this.escapeHTML(cb.title || cb.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';">
+    //             <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
+    //           ` : `
+    //             <span class="material-symbols-outlined" style="font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
+    //           `}
+    //         </div>
+    //         <div class="search-item-details">
+    //           <span class="search-item-title">${this.escapeHTML(cb.title || cb.name)}</span>
+    //           <span class="search-item-meta text-neon-magenta font-semibold">${this.escapeHTML(cb.badge || '⚡ Combo Promocional')}</span>
+    //         </div>
+    //         <span class="material-symbols-outlined search-item-arrow">chevron_right</span>
+    //       </a>
+    //     `;
+    //   });
+    //   html += `</div>`;
+    // }
 
     // Pie con enlace directo a catálogo
     html += `

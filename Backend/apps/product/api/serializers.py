@@ -109,15 +109,18 @@ class ProductAngleImageSerializer(serializers.ModelSerializer):
 class ProductReviewSerializer(serializers.ModelSerializer):
     """Serializador de lectura para reseñas de productos."""
 
+    customer_name = serializers.CharField(read_only=True)
+
     class Meta:
         model = ProductReview
-        fields = ['id', 'comment', 'sentiment_label', 'sentiment_confidence', 'created_at']
+        fields = ['id', 'customer_name', 'comment', 'sentiment_label', 'sentiment_confidence', 'is_visible', 'is_complaint', 'status', 'created_at']
         read_only_fields = ['id', 'sentiment_label', 'sentiment_confidence', 'created_at']
 
 
 class ProductReviewCreateSerializer(serializers.Serializer):
-    """Serializador para la creación de reseñas (solo recibe el comentario)."""
+    """Serializador para la creación de reseñas públicas."""
 
+    customer_name = serializers.CharField(required=False, allow_blank=True, max_length=40, default=None)
     comment = serializers.CharField(
         min_length=3,
         max_length=2000,
@@ -192,7 +195,7 @@ class ProductReviewDetailSerializer(ProductReviewSerializer):
     class Meta(ProductReviewSerializer.Meta):
         fields = [
             'id', 'product', 'product_name',
-            'comment', 'sentiment_label', 'sentiment_confidence',
+            'customer_name', 'comment', 'sentiment_label', 'sentiment_confidence', 'is_visible', 'is_complaint', 'status',
             'created_at', 'updated_at'
         ]
         read_only_fields = [

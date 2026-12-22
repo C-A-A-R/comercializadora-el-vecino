@@ -38,15 +38,6 @@ const CartModal = {
             <span>Total de Referencias:</span>
             <span class="font-bold text-deep-obsidian" id="cartTotalItems">0 unid.</span>
           </div>
-          <div class="cart-summary-row" id="cartSubtotalRow">
-            <span class="font-semibold text-deep-obsidian">Subtotal Estimado:</span>
-            <span class="cart-summary-total" id="cartSubtotal">$ 0</span>
-          </div>
-          <textarea
-            id="cartCustomerNotes"
-            class="cart-notes-input"
-            placeholder="Observaciones especiales, ciudad de entrega o consultas de cubicaje (opcional)..."
-          ></textarea>
           <button class="btn-whatsapp-quote" id="btnSendQuoteWhatsapp" type="button">
             <span class="material-symbols-outlined text-[22px]">chat</span>
             <span>Cotizar todo por WhatsApp</span>
@@ -154,7 +145,6 @@ const CartModal = {
     const cartFooter = document.getElementById('cartFooter');
     const cartHeaderPill = document.getElementById('cartHeaderPill');
     const cartTotalItems = document.getElementById('cartTotalItems');
-    const cartSubtotal = document.getElementById('cartSubtotal');
 
     if (!cartBody) return;
 
@@ -186,11 +176,6 @@ const CartModal = {
 
     if (cartFooter) cartFooter.style.display = 'flex';
     if (cartTotalItems) cartTotalItems.textContent = `${totalCount} producto${totalCount > 1 ? 's' : ''}`;
-    if (cartSubtotal) {
-      const total = window.Storage?.getCartTotal ? window.Storage.getCartTotal() : 0;
-      cartSubtotal.textContent = total > 0 ? this.formatCurrency(total) : 'A convenir';
-    }
-
     cartBody.innerHTML = cart.map(item => `
       <div class="cart-item" data-id="${item.id}">
         ${item.image ? `
@@ -202,7 +187,6 @@ const CartModal = {
         <div class="cart-item-info">
           <div>
             <div class="cart-item-title" title="${item.name}">${item.name}</div>
-            ${item.sku ? `<div class="cart-item-sku">SKU: ${item.sku}</div>` : ''}
           </div>
           <div class="cart-item-price">${this.formatCurrency(item.price)}</div>
           <div class="cart-item-controls">
@@ -265,21 +249,23 @@ const CartModal = {
         const cart = window.Storage?.getCart ? window.Storage.getCart() : [];
         if (cart.length === 0) return;
 
-        const notesInput = document.getElementById('cartCustomerNotes');
-        const notes = notesInput ? notesInput.value : '';
-
         let url = '';
         if (window.OrderService?.buildWhatsAppQuoteUrl) {
-          url = window.OrderService.buildWhatsAppQuoteUrl(cart, notes);
+          url = window.OrderService.buildWhatsAppQuoteUrl(cart, '');
         } else {
           const phone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584129227264').replace(/\D/g, '');
           let msg = `*SOLICITUD DE COTIZACIÓN COMERCIAL*\n*Comercializadora EL VECINO*\n\nHola, deseo cotizar disponibilidad de los siguientes ${cart.length} productos:\n\n`;
           cart.forEach((it, i) => {
             msg += `${i + 1}. *${it.name}* (Cant: ${it.quantity || 1})\n`;
           });
-          if (notes) msg += `\nNota: ${notes}`;
           url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
         }
+
+        cart.forEach((item) => {
+          if (window.ProductCard?.trackQuote) {
+            window.ProductCard.trackQuote(item.id);
+          }
+        });
 
         window.open(url, '_blank');
 

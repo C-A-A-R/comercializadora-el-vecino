@@ -10,11 +10,18 @@ env = Env()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Cargar .env automáticamente desde la raíz del Backend si existe
+_env_file = BASE_DIR.parent / '.env'
+if _env_file.exists():
+    env.read_env(env_file=str(_env_file))
+elif (Path.cwd() / '.env').exists():
+    env.read_env(env_file=str(Path.cwd() / '.env'))
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env('SECRET_KEY')
+SECRET_KEY = env('SECRET_KEY', default='django-insecure-el-vecino-dev-key-fallback-2026')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = env.bool('DEBUG')
+DEBUG = env.bool('DEBUG', default=True)
 
 # Application definition
 
@@ -162,7 +169,7 @@ CORS_ALLOW_CREDENTIALS = env.bool('CORS_ALLOW_CREDENTIALS', default=True)
 
 SIMPLE_JWT = {
     # Access token corto para reducir la ventana de exposición si se filtra
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=25),
     # Refresh token más largo para buena UX, pero rotado y blacklistado
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,

@@ -18,7 +18,25 @@
     "name_rgb": [0.08, 0.08, 0.08],
     "price_rgb": [0.15, 0.55, 0.2],
     "specification_rgb": [0.2, 0.2, 0.2],
-    "index_rgb": [0.08, 0.08, 0.08]
+    "index_rgb": [0.4745, 0.1569, 0.7922]
+  },
+  "cards": {
+    "_comentario": "Fondos vectoriales; los degradados se recortan a rectángulos redondeados sin generar imágenes raster.",
+    "name_gradient": ["#5865F2", "#A855D9", "#EC54BD"],
+    "name_text_rgb": [1.0, 1.0, 1.0],
+    "specification_gradient": ["#F28BD8", "#9553A8"],
+    "price_gradient": ["#6268F4", "#8652DB", "#00B77A"],
+    "name_height": 30,
+    "name_radius": 12,
+    "name_horizontal_padding": 12,
+    "specification_padding_x": 10,
+    "specification_padding_y": 12,
+    "specification_radius": 15,
+    "price_width": 110,
+    "price_horizontal_padding": 20,
+    "price_height": 28,
+    "price_gap": -10,
+    "price_radius": 10
   },
   "text_limits": {
     "name_max_chars": 80,
@@ -50,7 +68,7 @@
   },
   "slots": [
     {
-      "_comentario": "Producto 1: imagen ampliada y contenido más abajo para dejar margen superior.",
+      "_comentario": "Producto 1: name define el cuadro del título; spec_box define la tarjeta técnica; el precio se sitúa debajo de ella.",
       "name_x": 38,
       "name_y": 700,
       "name_width": 510,
@@ -59,14 +77,17 @@
       "img_y": 500,
       "img_w": 220,
       "img_h": 220,
-      "spec_x": 255,
-      "spec_y": 675,
+      "spec_x": 258,
+      "spec_y": 664,
       "spec_width": 300,
-      "spec_font_size": 11,
-      "spec_line_height": 20,
+      "spec_font_size": 12,
+      "spec_line_height": 16,
+      "spec_box_x": 245,
+      "spec_box_y": 532,
+      "spec_box_width": 320,
+      "spec_box_height": 155,
       "price_x": 555,
-      "price_y": 670,
-      "price_font_size": 17
+      "price_font_size": 14
     },
     {
       "_comentario": "Producto 2, con separación reducida respecto al primero.",
@@ -79,13 +100,16 @@
       "img_w": 220,
       "img_h": 220,
       "spec_x": 255,
-      "spec_y": 460,
+      "spec_y": 452,
       "spec_width": 300,
-      "spec_font_size": 11,
-      "spec_line_height": 20,
+      "spec_font_size": 12,
+      "spec_line_height": 16,
+      "spec_box_x": 245,
+      "spec_box_y": 320,
+      "spec_box_width": 320,
+      "spec_box_height": 155,
       "price_x": 555,
-      "price_y": 458,
-      "price_font_size": 17
+      "price_font_size": 14
     },
     {
       "_comentario": "Producto 3, con separación reducida y margen inferior suficiente.",
@@ -98,12 +122,15 @@
       "img_w": 220,
       "img_h": 220,
       "spec_x": 255,
-      "spec_y": 235,
+      "spec_y": 237,
       "spec_width": 300,
-      "spec_font_size": 11,
-      "spec_line_height": 20,
+      "spec_font_size": 12,
+      "spec_line_height": 16,
+      "spec_box_x": 245,
+      "spec_box_y": 105,
+      "spec_box_width": 320,
+      "spec_box_height": 155,
       "price_x": 555,
-      "price_y": 243,
       "price_font_size": 17
     }
   ]

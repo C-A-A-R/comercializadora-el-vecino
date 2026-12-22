@@ -61,6 +61,15 @@ const ProductApi = {
     if (filters.is_feature_product || filters.featuredOnly) {
       params.is_feature_product = 'true';
     }
+    if (filters.min_price !== undefined && filters.min_price !== '' && filters.min_price !== null) {
+      params.min_price = String(filters.min_price);
+    }
+    if (filters.max_price !== undefined && filters.max_price !== '' && filters.max_price !== null) {
+      params.max_price = String(filters.max_price);
+    }
+    if (filters.status && filters.status !== 'active') {
+      params.status = String(filters.status);
+    }
     if (filters.ordering && filters.ordering !== 'default') {
       params.ordering = filters.ordering;
     }
@@ -309,10 +318,10 @@ const ProductApi = {
   /**
    * Envía un nuevo comentario/reseña al backend para análisis de sentimiento automático
    */
-  async createReview(id, comment) {
+  async createReview(id, comment, customerName) {
     if (!id || !comment) return null;
     try {
-      return await this._post(`/products/${id}/reviews/`, { comment });
+      return await this._post(`/products/${id}/reviews/`, { comment, customer_name: customerName });
     } catch (e) {
       console.error(`[ProductApi] Error enviando reseña al backend para #${id}:`, e);
       throw e;

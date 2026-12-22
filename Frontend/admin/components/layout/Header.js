@@ -5,35 +5,6 @@ import { SpecialDatesService } from '../../services/special-dates.service.js';
 import { updateFavicon } from './Sidebar.js';
 
 let cachedAlerts = [];
-const SEEN_DATES_KEY = 'el_vecino_seen_special_dates';
-
-function getSeenDateKeys() {
-  try {
-    const raw = localStorage.getItem(SEEN_DATES_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function markDateKeysAsSeen(dates) {
-  try {
-    const currentYear = new Date().getFullYear();
-    const existing = new Set(getSeenDateKeys());
-    (dates || []).forEach(d => {
-      existing.add(`${d.slug || d.id}_${currentYear}`);
-    });
-    localStorage.setItem(SEEN_DATES_KEY, JSON.stringify(Array.from(existing)));
-  } catch (e) {
-    console.warn('[Header] Error guardando fechas vistas:', e);
-  }
-}
-
-function isDateSeen(d) {
-  const currentYear = new Date().getFullYear();
-  return getSeenDateKeys().includes(`${d.slug || d.id}_${currentYear}`);
-}
 
 export function renderHeader() {
   const user = AuthGuard.getUser() || { name: 'Administrador', role: 'admin' };
@@ -83,7 +54,7 @@ export function renderHeader() {
           <!-- Dropdown / Popover de Notificaciones -->
           <div 
             id="notifications-dropdown" 
-            class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-border py-3 z-50 text-left overflow-hidden transition-all duration-200"
+            class="hidden absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-border py-3 z-50 text-left overflow-hidden transition-all duration-200"
           >
             <div class="px-4 pb-2.5 border-b border-slate-border flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -100,6 +71,14 @@ export function renderHeader() {
             </div>
 
             <div class="px-3 pt-2 border-t border-slate-border bg-slate-50/50 flex items-center justify-between">
+              <button 
+                id="btn-mark-notifications-read" 
+                type="button" 
+                class="text-[11px] font-bold text-gray-600 hover:text-electric-blue flex items-center gap-1 transition"
+              >
+                <span class="material-symbols-outlined text-sm">done_all</span>
+                Marcar vistas
+              </button>
               <button 
                 id="btn-evaluate-alerts-now" 
                 type="button" 
@@ -135,43 +114,40 @@ export function renderHeader() {
   `;
 }
 
-async function loadUpcomingAlerts(markAsReadOnLoad = false) {
+function updateNotificationBadge() {
+  const badge = document.getElementById('notifications-badge');
+  if (!badge) return;
+  if (cachedAlerts.length > 0) {
+    badge.textContent = cachedAlerts.length;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+async function markAllNotificationsViewed(clearList = true) {
   try {
-    const [activeRes, upcomingDates] = await Promise.all([
-      SpecialDatesService.getActiveAlerts().catch(() => ({ unread_count: 0, results: [] })),
-      SpecialDatesService.getUpcomingAlerts().catch(() => [])
-    ]);
+    await SpecialDatesService.markAllNotificationsRead();
+    cachedAlerts = [];
+    updateNotificationBadge();
+    if (clearList) {
+      const listEl = document.getElementById('notifications-list');
+      if (listEl) {
+        listEl.innerHTML = '<div class="p-6 text-center text-xs text-gray-500">No hay notificaciones pendientes.</div>';
+      }
+    }
+  } catch (err) {
+    console.warn('[Header] No se pudieron marcar todas las notificaciones como vistas:', err);
+  }
+}
 
-    const backendUnread = Array.isArray(activeRes?.results) ? activeRes.results : [];
-    const unseenDates = (upcomingDates || []).filter(d => !isDateSeen(d));
-
-    cachedAlerts = [
-      ...backendUnread.map(a => ({
-        kind: 'backend',
-        id: a.id,
-        name: a.title,
-        description: a.message?.replace(/<[^>]*>/g, '') || '',
-        days_until: a.days_until_event,
-        next_occurrence_formatted: a.created_at ? new Date(a.created_at).toLocaleDateString('es-ES') : 'Reciente',
-        unread: !a.is_read
-      })),
-      ...upcomingDates.map(d => ({
-        kind: 'date',
-        id: d.id,
-        slug: d.slug,
-        name: d.name,
-        description: d.suggested_strategy || d.description || 'Temporada comercial activa',
-        days_until: d.days_until,
-        next_occurrence_formatted: d.next_occurrence_formatted,
-        unread: !isDateSeen(d)
-      }))
-    ];
-
-    const unreadCount = backendUnread.length + unseenDates.length;
+async function loadUpcomingAlerts({ markViewed = false } = {}) {
+  try {
+    cachedAlerts = await SpecialDatesService.getActiveNotifications();
     const badge = document.getElementById('notifications-badge');
     if (badge) {
-      if (unreadCount > 0 && !markAsReadOnLoad) {
-        badge.textContent = unreadCount;
+      if (cachedAlerts.length > 0) {
+        badge.textContent = cachedAlerts.length;
         badge.classList.remove('hidden');
       } else {
         badge.classList.add('hidden');
@@ -179,48 +155,59 @@ async function loadUpcomingAlerts(markAsReadOnLoad = false) {
     }
 
     const listEl = document.getElementById('notifications-list');
-    if (listEl) {
-      if (cachedAlerts.length === 0) {
-        listEl.innerHTML = `
-          <div class="p-6 text-center text-gray-400 space-y-1">
-            <span class="material-symbols-outlined text-3xl text-gray-300">event_available</span>
-            <p class="text-xs font-semibold text-gray-600">No hay notificaciones pendientes</p>
-            <p class="text-[11px] text-gray-400">Todas las temporadas comerciales están al día.</p>
-          </div>
-        `;
-      } else {
-        listEl.innerHTML = cachedAlerts.map(alert => `
-          <div class="p-2.5 rounded-xl ${alert.unread && !markAsReadOnLoad ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-100'} hover:bg-blue-50/60 border transition space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-xs text-deep-obsidian flex items-center gap-1.5">
-                ${alert.unread && !markAsReadOnLoad ? '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse flex-shrink-0"></span>' : ''}
-                ${alert.name}
-              </span>
-              ${alert.days_until !== null && alert.days_until !== undefined ? `
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 whitespace-nowrap">
-                  En ${alert.days_until} días
-                </span>
-              ` : ''}
-            </div>
-            <p class="text-[11px] text-gray-600 leading-tight line-clamp-2">
-              ${alert.description}
-            </p>
-            <p class="text-[10px] text-gray-400">
-              Fecha: ${alert.next_occurrence_formatted}
-            </p>
-          </div>
-        `).join('');
-      }
+    if (!listEl) return;
+
+    if (cachedAlerts.length === 0) {
+      listEl.innerHTML = `
+        <div class="p-6 text-center text-gray-400 space-y-1">
+          <span class="material-symbols-outlined text-3xl text-gray-300">event_available</span>
+          <p class="text-xs font-semibold text-gray-600">No hay fechas especiales próximas</p>
+          <p class="text-[11px] text-gray-400">Todas las temporadas comerciales están al día.</p>
+        </div>
+      `;
+      return;
     }
 
-    // Al abrir el panel de notificaciones, marcar como vistas en el backend y en local
-    if (markAsReadOnLoad) {
-      if (backendUnread.length > 0) {
-        await SpecialDatesService.markAllAlertsRead().catch(() => {});
-      }
-      if (upcomingDates.length > 0) {
-        markDateKeysAsSeen(upcomingDates);
-      }
+    listEl.innerHTML = cachedAlerts.map(alert => `
+      <button type="button" data-notification-id="${alert.id}" class="notification-item w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/60 border border-slate-100 transition space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-xs text-deep-obsidian flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            ${alert.title || alert.season_name || 'Notificación'}
+          </span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">
+            ${alert.days_until_event != null ? `En ${alert.days_until_event} días` : 'Activa'}
+          </span>
+        </div>
+        <p class="text-[11px] text-gray-600 leading-tight">
+          ${alert.message || alert.metadata?.message || 'Notificación comercial activa'}
+        </p>
+        <p class="text-[10px] text-gray-400">
+          ${alert.created_at ? `Fecha: ${new Date(alert.created_at).toLocaleDateString('es-CO')}` : 'Notificación del sistema'}
+        </p>
+      </button>
+    `).join('');
+
+    listEl.querySelectorAll('[data-notification-id]').forEach(item => {
+      item.addEventListener('click', async () => {
+        const id = item.dataset.notificationId;
+        try {
+          await SpecialDatesService.markNotificationRead(id);
+          cachedAlerts = cachedAlerts.filter(alert => String(alert.id) !== String(id));
+          updateNotificationBadge();
+          if (cachedAlerts.length === 0) {
+            listEl.innerHTML = '<div class="p-6 text-center text-xs text-gray-500">No hay notificaciones pendientes.</div>';
+          } else {
+            item.remove();
+          }
+        } catch (err) {
+          console.warn('[Header] No se pudo marcar la notificación como vista:', err);
+        }
+      });
+    });
+
+    if (markViewed && cachedAlerts.length > 0) {
+      await markAllNotificationsViewed(false);
     }
   } catch (err) {
     console.warn('[Header] Error cargando recordatorios:', err);
@@ -243,7 +230,7 @@ export function bindHeaderEvents() {
       if (isHidden) {
         notifDropdown.classList.remove('hidden');
         notifBtn.setAttribute('aria-expanded', 'true');
-        loadUpcomingAlerts(true);
+        loadUpcomingAlerts({ markViewed: true });
       } else {
         notifDropdown.classList.add('hidden');
         notifBtn.setAttribute('aria-expanded', 'false');
@@ -258,7 +245,13 @@ export function bindHeaderEvents() {
     });
   }
 
-  // 3. Botón de evaluar recordatorios bajo demanda
+  // 3. Marcar todas las notificaciones como vistas
+  document.getElementById('btn-mark-notifications-read')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await markAllNotificationsViewed(true);
+  });
+
+  // 4. Botón de evaluar recordatorios bajo demanda
   document.getElementById('btn-evaluate-alerts-now')?.addEventListener('click', async (e) => {
     e.stopPropagation();
     const btn = e.currentTarget;
@@ -271,7 +264,7 @@ export function bindHeaderEvents() {
     }, 2000);
   });
 
-  // 4. Logout
+  // 5. Logout
   document.getElementById('logout-btn')?.addEventListener('click', () => {
     sessionStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
     sessionStorage.removeItem(STORAGE_KEYS.USER_DATA);

@@ -92,7 +92,7 @@ export function renderSidebar(currentPath = '') {
     { href: '#/products', label: 'Productos', icon: 'inventory_2' },
     { href: '#/categories', label: 'Categorías', icon: 'category' },
     { href: '#/promotions', label: 'Promociones & Combos', icon: 'auto_awesome_motion' },
-    { href: '#/special-dates', label: 'Fechas Especiales & Avisos', icon: 'event_upcoming', badge: 'Nuevo' },
+    { href: '#/special-dates', label: 'Fechas Especiales & Avisos', icon: 'event_upcoming'},
     { href: '#/reviews', label: 'Reseñas & Testimonios', icon: 'rate_review' },
     { href: '#/reports', label: 'Reportes PDF', icon: 'picture_as_pdf' }
   ];

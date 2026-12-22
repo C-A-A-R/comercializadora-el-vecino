@@ -9,6 +9,7 @@ export const SpecialDatesService = {
     const currentYear = now.getFullYear();
 
     let nextDate = new Date(currentYear, month - 1, day, 0, 0, 0);
+    // Si la fecha ya pasó este año, se toma la del año siguiente
     if (nextDate < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
       nextDate = new Date(currentYear + 1, month - 1, day, 0, 0, 0);
     }
@@ -32,7 +33,7 @@ export const SpecialDatesService = {
   },
 
   /**
-   * Lista todas las fechas especiales desde el backend con cálculo dinámico de días restantes
+   * Lista todas las fechas especiales con cálculo dinámico de días restantes
    */
   async list() {
     const response = await api.get('/notifications/dates/');
@@ -63,7 +64,7 @@ export const SpecialDatesService = {
   },
 
   /**
-   * Guarda o actualiza una fecha especial en el backend
+   * Guarda o actualiza una fecha especial
    */
   async save(data) {
     const payload = {
@@ -83,14 +84,14 @@ export const SpecialDatesService = {
   },
 
   /**
-   * Alterna el estado activo de una fecha especial en el backend
+   * Alterna el estado activo de una fecha especial
    */
   async toggleActive(id, isActive) {
     return await api.patch(`/notifications/dates/${id}/`, { is_active: isActive });
   },
 
   /**
-   * Elimina una fecha comercial especial en el backend
+   * Elimina una fecha comercial especial
    */
   async delete(id) {
     return await api.delete(`/notifications/dates/${id}/`);
@@ -103,24 +104,17 @@ export const SpecialDatesService = {
     return await api.post('/notifications/dates/check-now/', { force: true });
   },
 
-  /**
-   * Obtiene alertas activas no leídas desde el backend (/api/notifications/alerts/active/)
-   */
-  async getActiveAlerts() {
-    return await api.get('/notifications/alerts/active/');
+  async getActiveNotifications() {
+    const response = await api.get('/notifications/alerts/active/');
+    if (Array.isArray(response)) return response;
+    return response?.results || [];
   },
 
-  /**
-   * Marca una alerta individual como leída en el backend
-   */
-  async markAlertRead(id) {
+  async markNotificationRead(id) {
     return await api.post(`/notifications/alerts/${id}/mark-read/`, {});
   },
 
-  /**
-   * Marca todas las alertas no leídas como leídas en el backend
-   */
-  async markAllAlertsRead() {
+  async markAllNotificationsRead() {
     return await api.post('/notifications/alerts/mark-all-read/', {});
   }
 };

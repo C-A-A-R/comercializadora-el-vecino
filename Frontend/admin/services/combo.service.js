@@ -110,7 +110,18 @@ export const ComboService = {
       items: data.items || []
     };
 
-    const response = await api.post('/promotions/combos/', payload);
+    let requestBody = payload;
+    if (data.imageFile instanceof File) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (key === 'items') formData.append(key, JSON.stringify(value));
+        else if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      formData.append('image', data.imageFile);
+      requestBody = formData;
+    }
+
+    const response = await api.post('/promotions/combos/', requestBody);
     return normalizeCombo(response);
   },
 
@@ -129,11 +140,18 @@ export const ComboService = {
       items: data.items || []
     };
 
-    if (data.image) {
-      payload.image = data.image;
+    let requestBody = payload;
+    if (data.imageFile instanceof File) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (key === 'items') formData.append(key, JSON.stringify(value));
+        else if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      formData.append('image', data.imageFile);
+      requestBody = formData;
     }
 
-    const response = await api.patch(`/promotions/combos/${id}/`, payload);
+    const response = await api.patch(`/promotions/combos/${id}/`, requestBody);
     return normalizeCombo(response);
   },
 

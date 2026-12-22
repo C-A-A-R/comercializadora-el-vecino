@@ -117,3 +117,18 @@
   color: #0800FF;
   font-size: 1.125rem;
 }
+
+@media (max-width: 640px) {
+  .product-modal-backdrop {
+    padding: 0.75rem;
+  }
+
+  .product-modal-gallery,
+  .product-modal-details {
+    padding: 1.25rem;
+  }
+
+  .product-modal-img {
+    max-height: 14rem;
+  }
+}

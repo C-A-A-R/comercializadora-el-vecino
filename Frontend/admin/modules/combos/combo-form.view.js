@@ -6,6 +6,7 @@ export const ComboFormView = {
   allProducts: [],
   selectedItems: [],
   previewImageUrl: '',
+  imageFile: null,
   currentCombo: null,
 
   // Helper para leer archivo como Base64
@@ -22,7 +23,6 @@ export const ComboFormView = {
     const isEdit = Boolean(comboId);
     let combo = {
       name: '',
-      sku: '',
       description: '',
       price_combo_usd: '',
       start_date: new Date().toISOString().slice(0, 16),
@@ -38,7 +38,6 @@ export const ComboFormView = {
           combo = {
             ...combo,
             ...data,
-            sku: data.sku || combo.sku || '',
             price_combo_usd: data.fixed_price_usd || data.price_combo_usd || (data.price ? (data.price / 4200).toFixed(2) : ''),
             start_date: data.start_date ? new Date(data.start_date).toISOString().slice(0, 16) : combo.start_date,
             end_date: data.end_date ? new Date(data.end_date).toISOString().slice(0, 16) : combo.end_date
@@ -93,23 +92,12 @@ export const ComboFormView = {
               />
             </div>
 
-            <!-- Código SKU / Barra del Combo -->
-            <div class="space-y-1.5 md:col-span-1">
-              <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Código SKU / Barra</label>
-              <input 
-                type="text" 
-                id="combo-sku" 
-                class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm font-mono focus:ring-2 focus:ring-electric-blue outline-none" 
-                placeholder="Ej: CMB-COC-01" 
-                value="${combo.sku || ''}"
-              />
-            </div>
-
             <!-- Descripción Promocional -->
             <div class="space-y-1.5 md:col-span-2">
               <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Descripción Promocional</label>
               <textarea 
                 id="combo-description" 
+                maxlength="240"
                 rows="2" 
                 class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm focus:ring-2 focus:ring-electric-blue outline-none" 
                 placeholder="Detalles de la oferta, beneficios y ahorro..."
@@ -179,9 +167,15 @@ export const ComboFormView = {
             </div>
 
             <div class="flex flex-col sm:flex-row gap-2">
-              <select id="combo-product-select" class="w-full sm:flex-1 border border-slate-border rounded-xl p-2.5 text-xs bg-white focus:ring-2 focus:ring-electric-blue outline-none cursor-pointer">
-                <option value="">-- Seleccionar producto para agregar --</option>
-              </select>
+              <input
+                id="combo-product-select"
+                list="combo-product-options"
+                type="text"
+                autocomplete="off"
+                class="w-full sm:flex-1 border border-slate-border rounded-xl p-2.5 text-xs bg-white focus:ring-2 focus:ring-electric-blue outline-none"
+                placeholder="Buscar producto por nombre o SKU..."
+              />
+              <datalist id="combo-product-options"></datalist>
               <button type="button" id="add-product-btn" class="w-full sm:w-auto justify-center px-4 py-2.5 bg-deep-obsidian text-white rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1 cursor-pointer shadow-xs">
                 <span class="material-symbols-outlined text-base">add</span>
                 <span>Agregar</span>
@@ -238,15 +232,11 @@ export const ComboFormView = {
     try {
       const data = await ProductService.list();
       this.allProducts = data.results || [];
-      if (select) {
-        select.innerHTML = `
-          <option value="">-- Seleccionar producto para agregar --</option>
-          ${this.allProducts.map(p => `
-            <option value="${p.id}" data-price="${p.price_usd || (p.price ? (p.price / 4200) : 0)}">
-              ${p.name} ($${Number(p.price_usd || (p.price ? p.price / 4200 : 0)).toFixed(2)} USD)
-            </option>
-          `).join('')}
-        `;
+      const options = document.getElementById('combo-product-options');
+      if (options) {
+        options.innerHTML = this.allProducts.map(p => `
+          <option value="${p.id}|${p.name || p.product_name || ''} | ${p.sku || 'Sin SKU'}">
+        `).join('');
       }
 
       // Si estamos editando y hay items previos
@@ -267,9 +257,18 @@ export const ComboFormView = {
     }
 
     document.getElementById('add-product-btn')?.addEventListener('click', () => {
-      const prodId = Number(select.value);
-      if (!prodId) return;
-      const product = this.allProducts.find(p => p.id === prodId);
+      const rawValue = (select?.value || '').trim();
+      const prodIdFromValue = rawValue.match(/^([^|]+)/)?.[1];
+      const product = this.allProducts.find(p =>
+        String(p.id) === String(prodIdFromValue) ||
+        (p.name || p.product_name || '').toLowerCase() === rawValue.toLowerCase() ||
+        (p.sku || '').toLowerCase() === rawValue.toLowerCase()
+      );
+      if (!product) {
+        Toast.show('Seleccione un producto válido de la lista', 'warning');
+        return;
+      }
+      const prodId = product.id;
       if (!product) return;
       const existing = this.selectedItems.find(i => i.product.id === prodId);
       if (existing) {
@@ -293,6 +292,7 @@ export const ComboFormView = {
           try {
             const base64Image = await this.readFileAsBase64(file);
             this.previewImageUrl = base64Image;
+            this.imageFile = file;
             imagePreviewContainer.innerHTML = `<img src="${base64Image}" class="w-full h-full object-cover" />`;
             if (btnRemoveImage) btnRemoveImage.classList.remove('hidden');
           } catch (err) {
@@ -308,6 +308,7 @@ export const ComboFormView = {
         imagePreviewContainer.innerHTML = '<span class="text-gray-400 text-xs text-center px-2">Sin vista previa</span>';
         if (imageInput) imageInput.value = '';
         this.previewImageUrl = '';
+        this.imageFile = null;
         btnRemoveImage.classList.add('hidden');
       });
     }
@@ -418,8 +419,14 @@ export const ComboFormView = {
     const name = document.getElementById('combo-name').value.trim();
     const fixedPrice = parseFloat(document.getElementById('combo-fixed-price-usd').value);
 
-    if (this.selectedItems.length < 2) {
-      Toast.show('Un combo debe incluir al menos 2 productos del catálogo', 'error');
+    const uniqueProductIds = new Set(this.selectedItems.map(item => String(item.product.id)));
+    if (uniqueProductIds.size < 2) {
+      Toast.show('Un combo debe incluir al menos 2 productos diferentes. No puede repetirse el mismo producto.', 'error');
+      return;
+    }
+
+    if (!id && !this.imageFile) {
+      Toast.show('Debe adjuntar una imagen para crear el combo', 'error');
       return;
     }
 
@@ -430,7 +437,6 @@ export const ComboFormView = {
 
     const payload = {
       name,
-      sku: document.getElementById('combo-sku')?.value.trim() || undefined,
       description: document.getElementById('combo-description').value.trim(),
       fixed_price_usd: fixedPrice,
       price_combo_usd: fixedPrice,
@@ -443,9 +449,8 @@ export const ComboFormView = {
       }))
     };
 
-    if (this.previewImageUrl) {
-      payload.image = this.previewImageUrl;
-      payload.image_url = this.previewImageUrl;
+    if (this.imageFile) {
+      payload.imageFile = this.imageFile;
     }
 
     const submitBtn = document.getElementById('submit-combo-btn');

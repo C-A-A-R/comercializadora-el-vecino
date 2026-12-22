@@ -7,6 +7,7 @@ export const PromotionFormView = {
   selectedProduct: null,
   currentPromo: null,
   previewImageUrl: '',
+  imageFile: null,
 
   // Helper para leer archivo como Base64
   readFileAsBase64(file) {
@@ -98,9 +99,8 @@ export const PromotionFormView = {
             <!-- Seleccionar Producto -->
             <div class="space-y-1.5 md:col-span-2">
               <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Producto en Promoción *</label>
-              <select id="promo-product-id" required class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm bg-white focus:ring-2 focus:ring-electric-blue outline-none cursor-pointer">
-                <option value="">-- Seleccionar un producto del catálogo --</option>
-              </select>
+              <input id="promo-product-id" list="promo-product-options" required autocomplete="off" placeholder="Buscar producto por nombre o SKU..." class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm bg-white focus:ring-2 focus:ring-electric-blue outline-none" />
+              <datalist id="promo-product-options"></datalist>
             </div>
 
             <!-- IMAGEN DE LA PROMOCIÓN (SUBIDA O AUTO DEL PRODUCTO) -->
@@ -217,25 +217,39 @@ export const PromotionFormView = {
     try {
       const data = await ProductService.list();
       this.products = data.results || [];
-      if (productSelect) {
-        productSelect.innerHTML = '<option value="">-- Seleccionar un producto del catálogo --</option>' +
-          this.products.map(p => {
-            const price = Number(p.price_usd || (p.price ? p.price / 4200 : 0)).toFixed(2);
-            const isSel = String(p.id) === String(this.currentPromo?.product_id);
-            return `<option value="${p.id}" ${isSel ? 'selected' : ''}>${p.name} ($${price} USD)</option>`;
-          }).join('');
+      const options = document.getElementById('promo-product-options');
+      if (options) {
+        options.innerHTML = this.products.map(p => {
+          const price = Number(p.price_usd || (p.price ? p.price / 4200 : 0)).toFixed(2);
+          return `<option value="${p.id}|${p.name || p.product_name || ''} | ${p.sku || p.barcode || 'Sin SKU'} - $${price} USD"></option>`;
+        }).join('');
+      }
 
-        if (this.currentPromo?.product_id) {
-          this.selectedProduct = this.products.find(p => String(p.id) === String(this.currentPromo.product_id));
+      if (productSelect && this.currentPromo?.product_id) {
+        const selected = this.products.find(p => String(p.id) === String(this.currentPromo.product_id));
+        this.selectedProduct = selected || null;
+        if (selected) {
+          const price = Number(selected.price_usd || (selected.price ? selected.price / 4200 : 0)).toFixed(2);
+          productSelect.value = `${selected.id}|${selected.name || selected.product_name || ''} | ${selected.sku || selected.barcode || 'Sin SKU'} - $${price} USD`;
         }
       }
     } catch (err) {
       console.warn('Error al cargar productos para promoción:', err);
     }
 
+    const resolveProduct = (rawValue) => {
+      const value = (rawValue || '').trim();
+      const idFromValue = value.match(/^([^|]+)/)?.[1];
+      return this.products.find(p =>
+        String(p.id) === String(idFromValue) ||
+        (p.name || p.product_name || '').toLowerCase() === value.toLowerCase() ||
+        (p.sku || p.barcode || '').toLowerCase() === value.toLowerCase()
+      ) || null;
+    };
+
     const updateCalculations = () => {
-      const prodId = productSelect?.value;
-      const prod = this.products.find(p => String(p.id) === String(prodId));
+      const rawValue = (productSelect?.value || '').trim();
+      const prod = resolveProduct(rawValue);
       this.selectedProduct = prod || null;
 
       const origEl = document.getElementById('promo-calc-original');
@@ -310,6 +324,7 @@ export const PromotionFormView = {
         try {
           const base64 = await this.readFileAsBase64(file);
           this.previewImageUrl = base64;
+          this.imageFile = file;
           if (previewContainer) previewContainer.innerHTML = `<img src="${base64}" class="w-full h-full object-cover" />`;
           btnRemoveImg?.classList.remove('hidden');
         } catch (err) {
@@ -329,7 +344,9 @@ export const PromotionFormView = {
     form?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('promo-id').value;
-      const prodId = productSelect.value;
+      const rawProductValue = (productSelect.value || '').trim();
+      const prod = resolveProduct(rawProductValue);
+      const prodId = prod?.id;
       const name = document.getElementById('promo-name').value.trim();
       const discVal = parseFloat(document.getElementById('promo-discount-value').value);
 
@@ -343,7 +360,6 @@ export const PromotionFormView = {
         return;
       }
 
-      const prod = this.products.find(p => String(p.id) === String(prodId));
 
       const payload = {
         name,
@@ -363,9 +379,8 @@ export const PromotionFormView = {
         is_active: document.getElementById('promo-active').checked
       };
 
-      if (this.previewImageUrl) {
-        payload.image = this.previewImageUrl;
-        payload.image_url = this.previewImageUrl;
+      if (this.imageFile) {
+        payload.imageFile = this.imageFile;
       }
 
       const saveBtn = document.getElementById('btn-save-promo');
