@@ -126,13 +126,20 @@ async function loadPromotions() {
   }
 }
 
+function isComboOffer(p) {
+  if (!p || typeof p !== 'object') return false;
+  if (p.isCombo === true || p.type === 'combo') return true;
+  if (p.isCombo === false || p.type === 'discount') return false;
+  return Array.isArray(p.combo_products) || Array.isArray(p.items);
+}
+
 /**
  * Actualiza los badges de conteo en las pestañas de filtro
  */
 function updateFilterTabCounters() {
   const totalAll = allPromotionsData.length;
-  const totalCombos = allPromotionsData.filter(p => p.type === 'combo' || p.isCombo).length;
-  const totalDiscounts = allPromotionsData.filter(p => p.type === 'discount' || !p.isCombo).length;
+  const totalCombos = allPromotionsData.filter(isComboOffer).length;
+  const totalDiscounts = allPromotionsData.filter(p => !isComboOffer(p)).length;
 
   const countAllEl = document.getElementById("tabCountAll");
   const countCombosEl = document.getElementById("tabCountCombos");
@@ -168,9 +175,9 @@ function renderPromotionsGrid() {
 
   let filtered = allPromotionsData;
   if (currentFilter === 'combos') {
-    filtered = allPromotionsData.filter(p => p.type === 'combo' || p.isCombo);
+    filtered = allPromotionsData.filter(isComboOffer);
   } else if (currentFilter === 'discounts') {
-    filtered = allPromotionsData.filter(p => p.type === 'discount' || !p.isCombo);
+    filtered = allPromotionsData.filter(p => !isComboOffer(p));
   }
 
   if (filtered.length === 0) {
@@ -199,7 +206,7 @@ function renderPromotionsGrid() {
  * Con soporte completo tanto para combos (grupo de productos) como para productos individuales con rebaja
  */
 function createPromotionCardHTML(promo) {
-  const isCombo = Boolean(promo.isCombo || promo.type === 'combo');
+  const isCombo = isComboOffer(promo);
   promo.title = safeOfferText(promo.title, safeOfferText(promo.name, isCombo ? 'Combo Promocional' : 'Promoción Especial'));
   promo.description = safeOfferText(promo.description, safeOfferText(promo.tagline));
   promo.badge = safeOfferText(promo.badge, isCombo ? 'COMBO ESTRELLA' : 'REBAJA FLASH');

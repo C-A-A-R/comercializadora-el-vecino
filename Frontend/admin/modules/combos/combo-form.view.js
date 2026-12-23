@@ -106,7 +106,7 @@ export const ComboFormView = {
 
             <!-- IMAGEN DEL COMBO (SUBIDA DE ARCHIVO CON PREVIEW) -->
             <div class="space-y-1.5 md:col-span-2">
-              <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Imagen del Combo</label>
+              <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">Imagen del Combo *</label>
               <div class="flex items-start gap-6">
                 <div id="combo-image-preview-container" class="w-32 h-32 border-2 border-dashed border-slate-border rounded-xl flex items-center justify-center bg-gray-50 overflow-hidden flex-shrink-0">
                   ${this.previewImageUrl 
