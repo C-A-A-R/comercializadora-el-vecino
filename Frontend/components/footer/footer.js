@@ -95,7 +95,7 @@ const Footer = {
 
     const rootPrefix = this.getRootPrefix();
     const catalogUrl = `${rootPrefix}client/modules/product/product.html`;
-    const destacadosUrl = `${rootPrefix}client/modules/destacados/destacados.html`;
+    const tiktokUrl = `${rootPrefix}client/modules/tiktok/tiktok.html`;
     const currentYear = new Date().getFullYear();
     const logoUrl = this.getRootPrefix() + 'assets/images/logo.jpg';
 
@@ -112,12 +112,10 @@ const Footer = {
 
             <div class="footer-nav-links">
               <a href="${rootPrefix}index.html" class="${resolvedPath === 'inicio' ? 'text-neon-cyan active' : ''}">Inicio</a>
-              <!-- <a href="${rootPrefix}promociones.html" class="${resolvedPath === 'promociones' ? 'text-neon-cyan active' : ''}">Promociones</a> -->
+              <a href="${rootPrefix}promociones.html" class="${resolvedPath === 'promociones' ? 'text-neon-cyan active' : ''}">Promociones</a>
               <a href="${catalogUrl}" class="${resolvedPath === 'catalogo' ? 'text-neon-cyan active' : ''}">Catálogo</a>
               <a href="${rootPrefix}categorias.html" class="${resolvedPath === 'categorias' ? 'text-neon-cyan active' : ''}">Categorías</a>
-              <a href="${destacadosUrl}" class="${resolvedPath === 'destacados' ? 'text-neon-cyan active' : ''}">Destacados</a>
-              <a href="${rootPrefix}tiktok.html" class="${resolvedPath === 'tiktok' ? 'text-neon-cyan active' : ''}">Vídeo Catálogo</a>
-              <a href="${rootPrefix}contacto.html" class="${resolvedPath === 'contacto' ? 'text-neon-cyan active' : ''}">Contacto</a>
+              <a href="${tiktokUrl}" class="${resolvedPath === 'tiktok' ? 'text-neon-cyan active' : ''}">Vídeo Catálogo</a>
             </div>
           </div>
 
