@@ -45,7 +45,7 @@ const Navbar = {
 
   /**
    * Retorna los enlaces oficiales a redes sociales y canales de contacto directo
-   * @returns {Object} Enlaces para Instagram, WhatsApp, TikTok y Gmail
+   * @returns {Object} Enlaces para Instagram, WhatsApp y TikTok
    */
   getSocialLinks() {
     const waPhone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584247544521').replace(/\D/g, '');
@@ -1014,36 +1014,36 @@ const Navbar = {
     }
 
     // 4. Combos y Promociones
-    // if (results.combos.length > 0) {
-    //   html += `
-    //     <div class="search-group">
-    //       <div class="search-group-header promo-header">
-    //         <span class="material-symbols-outlined">local_fire_department</span>
-    //         <span>Combos & Promociones (${results.combos.length})</span>
-    //       </div>
-    //   `;
-    //   results.combos.forEach(cb => {
-    //     const promoHref = `${rootPrefix}promociones.html#${cb.id}`;
-    //     html += `
-    //       <a href="${promoHref}" class="search-result-item" onclick="window.closeMobileOverlays?.()">
-    //         <div class="search-item-thumb" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
-    //           ${cb.image ? `
-    //             <img src="${cb.image}" alt="${this.escapeHTML(cb.title || cb.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';">
-    //             <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
-    //           ` : `
-    //             <span class="material-symbols-outlined" style="font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
-    //           `}
-    //         </div>
-    //         <div class="search-item-details">
-    //           <span class="search-item-title">${this.escapeHTML(cb.title || cb.name)}</span>
-    //           <span class="search-item-meta text-neon-magenta font-semibold">${this.escapeHTML(cb.badge || '⚡ Combo Promocional')}</span>
-    //         </div>
-    //         <span class="material-symbols-outlined search-item-arrow">chevron_right</span>
-    //       </a>
-    //     `;
-    //   });
-    //   html += `</div>`;
-    // }
+    if (results.combos.length > 0) {
+      html += `
+        <div class="search-group">
+          <div class="search-group-header promo-header">
+            <span class="material-symbols-outlined">local_fire_department</span>
+            <span>Combos & Promociones (${results.combos.length})</span>
+          </div>
+      `;
+      results.combos.forEach(cb => {
+        const promoHref = `${rootPrefix}promociones.html#${cb.id}`;
+        html += `
+          <a href="${promoHref}" class="search-result-item" onclick="window.closeMobileOverlays?.()">
+            <div class="search-item-thumb" style="display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6);">
+              ${cb.image ? `
+                <img src="${cb.image}" alt="${this.escapeHTML(cb.title || cb.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';">
+                <span class="material-symbols-outlined" style="display: none; font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
+              ` : `
+                <span class="material-symbols-outlined" style="font-size: 20px; color: #ff007f; opacity: 0.7;">${cb.icon || 'auto_awesome'}</span>
+              `}
+            </div>
+            <div class="search-item-details">
+              <span class="search-item-title">${this.escapeHTML(cb.title || cb.name)}</span>
+              <span class="search-item-meta text-neon-magenta font-semibold">${this.escapeHTML(cb.badge || '⚡ Combo Promocional')}</span>
+            </div>
+            <span class="material-symbols-outlined search-item-arrow">chevron_right</span>
+          </a>
+        `;
+      });
+      html += `</div>`;
+    }
 
     // Pie con enlace directo a catálogo
     html += `
@@ -1178,20 +1178,32 @@ const Navbar = {
       else if (window.ProductApi && typeof window.ProductApi.getCombos === 'function') {
         combos = await window.ProductApi.getCombos();
       }
-      // 3. Si Api está disponible
+      // 3. Si Api está disponible (consultar combos y promociones con descuento)
       else if (window.Api && typeof window.Api.get === 'function') {
-        const response = await window.Api.get('/promotions/combos/');
-        combos = window.Api.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
+        const [combosRes, discountsRes] = await Promise.allSettled([
+          window.Api.get('/promotions/combos/'),
+          window.Api.get('/promotions/discounted-promotions/')
+        ]);
+        const extractList = (res) => {
+          if (res.status !== 'fulfilled') return [];
+          const val = res.value;
+          return window.Api.extractResults ? window.Api.extractResults(val) : (val?.results || val?.data || (Array.isArray(val) ? val : []));
+        };
+        combos = [...extractList(combosRes), ...extractList(discountsRes)];
       }
-      // 4. Fetch directo al endpoint del backend Django
+      // 4. Fetch directo al endpoint del backend Django (combos y promociones con descuento)
       else {
-        const apiBase = window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api';
-        const url = `${apiBase.replace(/\/+$/, '')}/promotions/combos/`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const data = await res.json();
-          combos = data?.results || (Array.isArray(data) ? data : []);
-        }
+        const apiBase = (window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
+        const [combosRes, discountsRes] = await Promise.allSettled([
+          fetch(`${apiBase}/promotions/combos/`).then(r => r.ok ? r.json() : []),
+          fetch(`${apiBase}/promotions/discounted-promotions/`).then(r => r.ok ? r.json() : [])
+        ]);
+        const extractRaw = (res) => {
+          if (res.status !== 'fulfilled') return [];
+          const d = res.value;
+          return d?.results || (Array.isArray(d) ? d : []);
+        };
+        combos = [...extractRaw(combosRes), ...extractRaw(discountsRes)];
       }
 
       const hasAvailableCombos = Array.isArray(combos) && combos.length > 0;
