@@ -48,12 +48,11 @@ const Navbar = {
    * @returns {Object} Enlaces para Instagram, WhatsApp, TikTok y Gmail
    */
   getSocialLinks() {
-    const waPhone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584129227264').replace(/\D/g, '');
+    const waPhone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584247544521').replace(/\D/g, '');
     return {
       instagram: 'https://www.instagram.com/elvecinocom?stkn=ZDNlZDc0MzIxNw==',
       whatsapp: `https://wa.me/${waPhone}?text=${encodeURIComponent('¡Hola Comercializadora EL VECINO! Me gustaría solicitar más información y cotización.')}`,
-      tiktok: 'https://www.tiktok.com/@elvecinocom011?is_from_webapp=1&sender_device=pc',
-      gmail: 'mailto:ventas@tuestante.com?subject=Consulta%20Cat%C3%A1logo%20El%20Vecino'
+      tiktok: 'https://www.tiktok.com/@elvecinocom011?is_from_webapp=1&sender_device=pc'
     };
   },
 
@@ -215,7 +214,7 @@ const Navbar = {
           <nav class="desktop-nav">
             <ul class="nav-links">
               <li><a href="${rootPrefix}index.html" class="nav-link ${activePath === 'inicio' ? 'active' : ''}">Inicio</a></li>
-              <!-- <li class="nav-item-promo" id="navItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li> -->
+              <li class="nav-item-promo" id="navItemPromo"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
               <li><a href="${catalogUrl}" class="nav-link ${activePath === 'catalogo' ? 'active' : ''}">Catálogo</a></li>
               <li><a href="${rootPrefix}categorias.html" class="nav-link ${activePath === 'categorias' ? 'active' : ''}">Categorías</a></li>
               <li><a href="${tiktokUrl}" class="nav-link ${activePath === 'tiktok' ? 'active' : ''}">Vídeo Catálogo</a></li>
@@ -250,7 +249,7 @@ const Navbar = {
                     </div>
                     <div class="social-text">
                       <span class="social-name">WhatsApp</span>
-                      <span class="social-sub">+58 412 922 7264</span>
+                      <span class="social-sub">+58 424-7544521</span>
                     </div>
                     <span class="material-symbols-outlined social-arrow">arrow_outward</span>
                   </a>
@@ -267,20 +266,6 @@ const Navbar = {
                       <span class="social-sub">@elvecinocom011</span>
                     </div>
                     <span class="material-symbols-outlined social-arrow">arrow_outward</span>
-                  </a>
-
-                  <!-- Gmail -->
-                  <a href="${social.gmail}" class="nav-dropdown-item social-gmail" role="menuitem">
-                    <div class="social-icon-wrapper gmail-red">
-                      <svg viewBox="0 0 24 24" class="social-svg" fill="currentColor">
-                        <path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
-                      </svg>
-                    </div>
-                    <div class="social-text">
-                      <span class="social-name">Gmail</span>
-                      <span class="social-sub">ventas@tuestante.com</span>
-                    </div>
-                    <span class="material-symbols-outlined social-arrow">mail</span>
                   </a>
                 </div>
               </li>
@@ -368,7 +353,7 @@ const Navbar = {
           <ul class="mobile-nav-links">
             <li><a href="${rootPrefix}index.html" class="mobile-nav-link ${activePath === 'inicio' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-cyan">home</span> Inicio</a></li>
             <li><a href="javascript:void(0)" class="mobile-nav-link" onclick="closeMobileOverlays(); Navbar.openCart();"><span class="material-symbols-outlined text-electric-blue">shopping_cart</span> <span style="flex:1;">Lista de Cotización</span> <span class="cart-count-pill mobile-drawer-cart-pill" id="mobileDrawerCartPill">0</span></a></li>
-          <!--  <li class="mobile-nav-item-promo" id="mobileNavItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li> -->
+            <li class="mobile-nav-item-promo" id="mobileNavItemPromo"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li>
             <li><a href="${catalogUrl}" class="mobile-nav-link ${activePath === 'catalogo' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">format_list_bulleted</span> Catálogo Técnico</a></li>
             <li><a href="${rootPrefix}categorias.html" class="mobile-nav-link ${activePath === 'categorias' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">grid_view</span> Categorías</a></li>
             <li><a href="${tiktokUrl}" class="mobile-nav-link ${activePath === 'tiktok' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">smart_display</span> Vídeo Catálogo</a></li>
@@ -406,7 +391,7 @@ const Navbar = {
                   </div>
                   <div class="mobile-social-info">
                     <span class="mobile-social-title">WhatsApp</span>
-                    <span class="mobile-social-handle">+58 412 922 7264</span>
+                    <span class="mobile-social-handle">+58 424-7544521</span>
                   </div>
                   <span class="material-symbols-outlined mobile-social-arrow">arrow_outward</span>
                 </a>
@@ -423,20 +408,6 @@ const Navbar = {
                     <span class="mobile-social-handle">@elvecinocom011</span>
                   </div>
                   <span class="material-symbols-outlined mobile-social-arrow">arrow_outward</span>
-                </a>
-
-                <!-- Gmail -->
-                <a href="${social.gmail}" class="mobile-social-link social-gmail" onclick="closeMobileOverlays()">
-                  <div class="social-icon-wrapper gmail-red">
-                    <svg viewBox="0 0 24 24" class="social-svg" fill="currentColor">
-                      <path d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/>
-                    </svg>
-                  </div>
-                  <div class="mobile-social-info">
-                    <span class="mobile-social-title">Gmail</span>
-                    <span class="mobile-social-handle">ventas@tuestante.com</span>
-                  </div>
-                  <span class="material-symbols-outlined mobile-social-arrow">mail</span>
                 </a>
               </div>
             </li>
@@ -807,7 +778,7 @@ const Navbar = {
     if (window.Api && typeof window.Api.get === 'function') {
       return await window.Api.get(endpoint, params);
     }
-    const apiBase = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+    const apiBase = (window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
     const qs = Object.keys(params).length ? `?${new URLSearchParams(params).toString()}` : '';
     const res = await fetch(`${apiBase}${endpoint}${qs}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1214,7 +1185,7 @@ const Navbar = {
       }
       // 4. Fetch directo al endpoint del backend Django
       else {
-        const apiBase = window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api';
+        const apiBase = window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api';
         const url = `${apiBase.replace(/\/+$/, '')}/promotions/combos/`;
         const res = await fetch(url);
         if (res.ok) {
@@ -1234,23 +1205,16 @@ const Navbar = {
         try { sessionStorage.setItem('el_vecino_has_promotions', 'false'); } catch (e) {}
       }
 
-      // Aplicar visibilidad en la barra (desktop y móvil)
-      if (desktopItem) {
-        desktopItem.style.display = hasAvailableCombos ? '' : 'none';
-      }
-      if (mobileItem) {
-        mobileItem.style.display = hasAvailableCombos ? '' : 'none';
-      }
+      // Mantener siempre visible la pestaña de Promociones & Combos (desktop y móvil)
+      if (desktopItem) desktopItem.style.display = '';
+      if (mobileItem) mobileItem.style.display = '';
 
       return hasAvailableCombos;
     } catch (err) {
       console.warn('[Navbar] No se pudo verificar la disponibilidad de promociones:', err.message);
-      // En caso de fallo de red, recurrir al estado guardado en caché
-      let wasCached = false;
-      try { wasCached = sessionStorage.getItem('el_vecino_has_promotions') === 'true'; } catch (e) {}
-      if (desktopItem) desktopItem.style.display = wasCached ? '' : 'none';
-      if (mobileItem) mobileItem.style.display = wasCached ? '' : 'none';
-      return wasCached;
+      if (desktopItem) desktopItem.style.display = '';
+      if (mobileItem) mobileItem.style.display = '';
+      return false;
     }
   },
 

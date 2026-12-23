@@ -22,7 +22,7 @@ const ProductCard = {
     if (window.OrderService?.buildDirectProductQuoteUrl) {
       waUrl = window.OrderService.buildDirectProductQuoteUrl(product);
     } else {
-      const phone = window.CONFIG?.whatsappNumber || window.CONFIG?.WHATSAPP_PHONE || '573001234567';
+      const phone = window.CONFIG?.whatsappNumber || window.CONFIG?.WHATSAPP_PHONE || '584247544521';
       const msg = `¡Hola EL VECINO! Me interesa consultar disponibilidad y cotización técnica del equipo: *${product.name}*.`;
       waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
     }

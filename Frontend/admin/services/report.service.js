@@ -12,7 +12,7 @@ export const ReportService = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const baseUrl = (CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+    const baseUrl = (CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
     const cleanEndpoint = endpoint.replace(/^\/+/, '');
 
     const response = await fetch(`${baseUrl}/${cleanEndpoint}`, {
@@ -65,7 +65,7 @@ export const ReportService = {
   },
 
   buildCatalogExportUrl(options = {}) {
-    const baseUrl = (CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/+$/, '');
+    const baseUrl = (CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
     const query = this.buildCatalogExportParams(options);
     return query ? `${baseUrl}/catalog/export-pdf/?${query}` : `${baseUrl}/catalog/export-pdf/`;
   },

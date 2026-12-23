@@ -1851,70 +1851,8 @@ input, select, textarea {
 }
 
 /* ==========================================================================
-   FOOTER
+   FOOTER: gestionado exclusivamente por components/footer/footer.css
    ========================================================================== */
-.footer {
-  background: var(--deep-obsidian);
-  color: var(--pure-white);
-  padding-top: var(--space-3xl);
-  padding-bottom: var(--space-2xl);
-  border-top: 1px solid var(--border-glass);
-  margin-top: auto;
-}
-
-.footer-inner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xl);
-}
-
-.footer-top {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-lg);
-  padding-bottom: var(--space-lg);
-  border-bottom: 1px solid var(--border-glass);
-}
-
-.footer-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.footer-brand-title {
-  font-family: var(--font-display);
-  font-size: var(--font-size-lg);
-  font-weight: var(--fw-black);
-  color: var(--pure-white);
-}
-
-.footer-nav-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-muted-light);
-}
-
-.footer-nav-links a:hover,
-.footer-nav-links a.text-neon-cyan,
-.footer-nav-links a.active {
-  color: var(--neon-cyan) !important;
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
-}
-
-.footer-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-sm);
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
-}
 
 /* ==========================================================================
    UTILIDADES FLEX & ESPACIADO

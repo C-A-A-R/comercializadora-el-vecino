@@ -12,7 +12,8 @@ const ProductApi = {
       return await window.Api.get(endpoint, params);
     }
     const query = Object.keys(params).length ? '?' + new URLSearchParams(params).toString() : '';
-    const res = await fetch(`http://localhost:8000/api${endpoint}${query}`);
+    const apiBase = (window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
+    const res = await fetch(`${apiBase}${endpoint}${query}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     return await res.json();
   },
@@ -24,7 +25,8 @@ const ProductApi = {
     if (window.Api && typeof window.Api.post === 'function') {
       return await window.Api.post(endpoint, body);
     }
-    const res = await fetch(`http://localhost:8000/api${endpoint}`, {
+    const apiBase = (window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
+    const res = await fetch(`${apiBase}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)

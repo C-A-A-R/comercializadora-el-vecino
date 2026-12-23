@@ -165,7 +165,7 @@ function setupWhatsAppFloatingBtn() {
   const dock = document.getElementById("floatingDock");
   if (!dock) return;
 
-  const phone = window.CONFIG?.whatsappNumber || '584120000000';
+  const phone = window.CONFIG?.whatsappNumber || '584247544521';
   const msg = window.CONFIG?.whatsappTemplates?.generalQuote || '¡Hola El Vecino! Deseo consultar las líneas y categorías de productos disponibles.';
   const link = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 

@@ -159,8 +159,6 @@ CORS_ALLOWED_ORIGINS = env.list(
         "http://localhost:8000",
         "http://localhost:3000",
         "http://localhost:5500",
-        "https://tuestante.com",
-        "https://www.tuestante.com",
     ]
 )
 
@@ -182,15 +180,15 @@ CORS_EXPOSE_HEADERS = [
     "Content-Disposition",
 ]
 
-# Configuración del correo
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = env('DJANGO_EMAIL_HOST')  # Servidor SMTP
-EMAIL_PORT = env.int('DJANGO_EMAIL_PORT')  # Puerto SMTP
-EMAIL_HOST_USER = env('DJANGO_EMAIL_HOST_USER')  # Cuenta de correo
-EMAIL_HOST_PASSWORD = env('DJANGO_EMAIL_HOST_PASSWORD')  # Contraseña de la cuenta de correo
+# Configuración del correo (con valores por defecto seguros para permitir arranque sin SMTP aún)
+EMAIL_BACKEND = env('DJANGO_EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = env('DJANGO_EMAIL_HOST', default='')  # Servidor SMTP
+EMAIL_PORT = env.int('DJANGO_EMAIL_PORT', default=465)  # Puerto SMTP
+EMAIL_HOST_USER = env('DJANGO_EMAIL_HOST_USER', default='')  # Cuenta de correo
+EMAIL_HOST_PASSWORD = env('DJANGO_EMAIL_HOST_PASSWORD', default='')  # Contraseña de la cuenta de correo
 EMAIL_USE_SSL = env.bool('DJANGO_EMAIL_USE_SSL', default=True)  # Activar SSL
 EMAIL_USE_TLS = env.bool('DJANGO_EMAIL_USE_TLS', default=False)  # Desactivar TLS (solo uno debe estar activo)
-DEFAULT_FROM_EMAIL = env('DJANGO_EMAIL_HOST_USER')  # Email por defecto
+DEFAULT_FROM_EMAIL = env('DJANGO_EMAIL_HOST_USER', default='')  # Email por defecto
 
 # Configuración de Telegram Bot
 TELEGRAM_BOT_TOKEN = env('TELEGRAM_BOT_TOKEN', default='')

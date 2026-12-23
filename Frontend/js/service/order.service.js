@@ -4,7 +4,7 @@
 
 const OrderService = {
   get phone() {
-    return window.CONFIG?.WHATSAPP_PHONE || '573001234567';
+    return window.CONFIG?.WHATSAPP_PHONE || '584247544521';
   },
 
   formatCurrency(amount) {

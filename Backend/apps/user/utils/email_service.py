@@ -17,10 +17,10 @@ def send_html_email(subject, to_email, template_name, context, from_email=None, 
     - context: Diccionario de contexto para la plantilla
     - from_email: Remitente
     """
-    default_from = getattr(settings, 'DEFAULT_FROM_EMAIL', None) or 'Catálogo El Vecino <contacto@catalogoelvecino.com>'
+    default_from = getattr(settings, 'DEFAULT_FROM_EMAIL', None) or 'Comercializadora EL VECINO <no-reply@comercializadoraelvecino.com>'
     from_email = from_email or default_from
     if from_email and '<' not in str(from_email):
-        from_email = f"Catálogo El Vecino <{from_email}>"
+        from_email = f"Comercializadora EL VECINO <{from_email}>"
 
     html_content = render_to_string(template_name, context)
     if not text_content:

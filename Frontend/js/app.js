@@ -635,7 +635,7 @@ async function renderTikTokVideos() {
       const response = await window.Api.get("/tiktok/videos/", { page: 1, page_size: 9 });
       rawVideos = window.Api.extractResults ? window.Api.extractResults(response) : (response?.results || []);
     } else {
-      const baseUrl = (window.CONFIG?.API_BASE_URL || "http://localhost:8000/api").replace(/\/+$/, "");
+      const baseUrl = (window.CONFIG?.API_BASE_URL || "https://api.comercializadoraelvecino.com/api").replace(/\/+$/, "");
       const res = await fetch(`${baseUrl}/tiktok/videos/?page=1&page_size=9`);
       if (res.ok) {
         const json = await res.json();

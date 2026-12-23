@@ -6,7 +6,7 @@
 
 export class Api {
   get baseUrl() {
-    return window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api';
+    return window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api';
   }
 
   getToken() {
@@ -208,7 +208,9 @@ export class Api {
 
   normalizeProduct(p) {
     if (!p) return null;
-    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
+    const baseMedia = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+      ? (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')
+      : 'https://comercializadoraelvecino.com';
     let img = p.product_image || p.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
@@ -289,7 +291,9 @@ export class Api {
 
   normalizeCategory(c) {
     if (!c) return null;
-    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
+    const baseMedia = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+      ? (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')
+      : 'https://comercializadoraelvecino.com';
     let img = c.category_image || c.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;
@@ -320,7 +324,9 @@ export class Api {
       if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|zip|rar)$/i.test(lower)) return false;
       return true;
     };
-    const baseMedia = (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '');
+    const baseMedia = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+      ? (window.CONFIG?.API_BASE_URL || 'http://localhost:8000/api').replace(/\/api\/?$/, '')
+      : 'https://comercializadoraelvecino.com';
     let img = pr.image || '';
     if (img && img.startsWith('/media/')) {
       img = `${baseMedia}${img}`;

@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     promosContainer.innerHTML = promos.map(promo => {
-      const phone = window.CONFIG?.whatsappNumber || '584120000000';
+      const phone = window.CONFIG?.whatsappNumber || '584247544521';
       const waMsg = window.CONFIG?.whatsappTemplates?.comboQuote
         ? window.CONFIG.whatsappTemplates.comboQuote(promo.title, promo.sku, '')
         : `¡Hola El Vecino! Me interesa apartar la promo: ${promo.title}`;

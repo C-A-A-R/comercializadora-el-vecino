@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? `¡Hola Comercializadora El Vecino! Me interesa cotizar el combo: ${title}. Incluye: ${includedText || 'equipos seleccionados'}.`
       : `¡Hola Comercializadora El Vecino! Me interesa solicitar cotización con descuento para: ${promotion.productName || title}. Descuento: ${savingsPercentage > 0 ? savingsPercentage + '%' : 'especial'}.`;
     document.getElementById('btnPromoWhatsapp').href =
-      `https://wa.me/${window.CONFIG?.whatsappNumber || '573001234567'}?text=${encodeURIComponent(quoteMessage)}`;
+      `https://wa.me/${window.CONFIG?.whatsappNumber || '584247544521'}?text=${encodeURIComponent(quoteMessage)}`;
 
     document.getElementById('promoIncludedEyebrow').textContent =
       isCombo ? 'Equipos incluidos en el paquete' : 'Producto en rebaja';

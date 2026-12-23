@@ -253,7 +253,7 @@ const CartModal = {
         if (window.OrderService?.buildWhatsAppQuoteUrl) {
           url = window.OrderService.buildWhatsAppQuoteUrl(cart, '');
         } else {
-          const phone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584129227264').replace(/\D/g, '');
+          const phone = (window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584247544521').replace(/\D/g, '');
           let msg = `*SOLICITUD DE COTIZACIÓN COMERCIAL*\n*Comercializadora EL VECINO*\n\nHola, deseo cotizar disponibilidad de los siguientes ${cart.length} productos:\n\n`;
           cart.forEach((it, i) => {
             msg += `${i + 1}. *${it.name}* (Cant: ${it.quantity || 1})\n`;

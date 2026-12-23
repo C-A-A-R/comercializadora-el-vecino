@@ -12,7 +12,7 @@
  * Genera el enlace directo a WhatsApp con codificación segura
  */
 function getWhatsAppLink(message) {
-  const phone = (window.CONFIG && (window.CONFIG.whatsappNumber || window.CONFIG.WHATSAPP_PHONE)) || "573001234567";
+  const phone = (window.CONFIG && (window.CONFIG.whatsappNumber || window.CONFIG.WHATSAPP_PHONE)) || "584247544521";
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 window.getWhatsAppLink = getWhatsAppLink;
@@ -611,6 +611,177 @@ window.closeProductModal = function() {
   if (modal) modal.classList.remove("open");
 };
 
+function setupFloatingDockFooterObserver() {
+  const dock = document.getElementById("floatingDock");
+  if (!dock) return;
+
+  const targetFooter = document.querySelector("#footer-mount .footer") || document.getElementById("footer-mount") || document.querySelector("footer");
+  if (!targetFooter) return;
+
+  const updateVisibility = (isVisible) => {
+    dock.classList.toggle("is-hidden", isVisible);
+  };
+
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => updateVisibility(entry.isIntersecting));
+      },
+      { root: null, threshold: 0.05 }
+    );
+    observer.observe(targetFooter);
+  } else {
+    const onScroll = () => {
+      const rect = targetFooter.getBoundingClientRect();
+      updateVisibility(rect.top < window.innerHeight && rect.bottom > 0);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+}
+
+function formatVideoDuration(seconds) {
+  const total = Math.floor(Number(seconds) || 0);
+  if (total <= 0) return "";
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+async function renderTikTokShowcase(preloadedVideos = null) {
+  const container = document.getElementById("tiktokGrid");
+  if (!container) return;
+
+  try {
+    let rawVideos = Array.isArray(preloadedVideos) ? preloadedVideos : [];
+    if (!preloadedVideos) {
+      if (window.Api && typeof window.Api.get === "function") {
+        const response = await window.Api.get("/tiktok/videos/", { page: 1, page_size: 3 });
+        rawVideos = window.Api.extractResults ? window.Api.extractResults(response) : (response?.results || []);
+      } else {
+        const baseUrl = (window.CONFIG?.API_BASE_URL || "https://api.comercializadoraelvecino.com/api").replace(/\/+$/, "");
+        const res = await fetch(`${baseUrl}/tiktok/videos/?page=1&page_size=3`);
+        if (res.ok) {
+          const json = await res.json();
+          rawVideos = json?.results || (Array.isArray(json) ? json : []);
+        }
+      }
+    }
+
+    const videos = rawVideos
+      .map(v => (window.Api?.normalizeTikTokVideo ? window.Api.normalizeTikTokVideo(v) : v))
+      .filter(Boolean)
+      .slice(0, 3);
+
+    if (videos.length === 0) {
+      container.innerHTML = `
+        <div class="home-tiktok-empty">
+          <span class="material-symbols-outlined">smart_display</span>
+          <p>Próximamente más demostraciones en video.</p>
+          <a href="./client/modules/tiktok/tiktok.html" class="home-tiktok-more-btn">
+            <span>Visitar Vídeo Catálogo</span>
+            <span class="material-symbols-outlined">arrow_forward</span>
+          </a>
+        </div>
+      `;
+      return;
+    }
+
+    const cardsHtml = videos.map((video) => {
+      const thumb = video.thumbnail_url || video.thumbnail || "";
+      const videoUrl = video.video_url || "https://www.tiktok.com/@elvecinocom011";
+      const playerUrl = video.player_url || "";
+      const durationStr = formatVideoDuration(video.duration);
+      const safeTitle = String(video.title || "Video El Vecino").replace(/"/g, "&quot;");
+
+      return `
+        <article class="home-tiktok-card" data-player-url="${playerUrl}">
+          <div class="home-tiktok-stage" role="button" tabindex="0" aria-label="Reproducir ${safeTitle}">
+            ${thumb
+              ? `<img class="tiktok-video-img" src="${thumb}" alt="${safeTitle}" loading="lazy">`
+              : `<div class="home-tiktok-fallback"><span class="material-symbols-outlined">smart_display</span></div>`
+            }
+            <div class="home-tiktok-overlay"></div>
+            ${durationStr ? `<span class="home-tiktok-duration">${durationStr}</span>` : ""}
+            <span class="home-tiktok-play" aria-hidden="true">
+              <span class="material-symbols-outlined">play_arrow</span>
+            </span>
+            <div class="home-tiktok-player-slot"></div>
+          </div>
+          <div class="home-tiktok-actions">
+            <a href="${videoUrl}" target="_blank" rel="noopener noreferrer" class="home-tiktok-btn-white">
+              <span class="material-symbols-outlined">open_in_new</span>
+              <span>Ver en TikTok</span>
+            </a>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    container.innerHTML = cardsHtml;
+
+    // Agregar o actualizar botón "Ver todo el Vídeo Catálogo" debajo del grid
+    let ctaWrap = container.parentElement?.querySelector(".home-tiktok-cta-wrap");
+    if (!ctaWrap && container.parentElement) {
+      ctaWrap = document.createElement("div");
+      ctaWrap.className = "home-tiktok-cta-wrap";
+      container.parentElement.appendChild(ctaWrap);
+    }
+    if (ctaWrap) {
+      ctaWrap.innerHTML = `
+        <a href="./client/modules/tiktok/tiktok.html" class="home-tiktok-more-btn">
+          <span class="material-symbols-outlined">smart_display</span>
+          <span>Ver todo el Vídeo Catálogo</span>
+          <span class="material-symbols-outlined">arrow_forward</span>
+        </a>
+      `;
+    }
+
+    // Reproducción inline al hacer clic en la tarjeta (solo un video activo a la vez)
+    container.querySelectorAll(".home-tiktok-stage").forEach((stage) => {
+      const playInline = () => {
+        const card = stage.closest(".home-tiktok-card");
+        const slot = card?.querySelector(".home-tiktok-player-slot");
+        const url = card?.dataset.playerUrl;
+        if (!card || !slot) return;
+        if (!url) {
+          const extLink = card.querySelector(".home-tiktok-btn-white");
+          if (extLink) window.open(extLink.href, "_blank", "noopener,noreferrer");
+          return;
+        }
+        container.querySelectorAll(".home-tiktok-card.is-playing").forEach((other) => {
+          if (other !== card) {
+            other.classList.remove("is-playing");
+            const otherSlot = other.querySelector(".home-tiktok-player-slot");
+            if (otherSlot) otherSlot.innerHTML = "";
+          }
+        });
+        card.classList.add("is-playing");
+        slot.innerHTML = `<iframe src="${url}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy" class="home-tiktok-iframe" title="${card.querySelector(".home-tiktok-stage")?.getAttribute("aria-label") || "Video TikTok"}"></iframe>`;
+      };
+      stage.addEventListener("click", playInline);
+      stage.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          playInline();
+        }
+      });
+    });
+  } catch (err) {
+    console.warn("[index.js] Error al cargar videos de TikTok:", err);
+    container.innerHTML = `
+      <div class="home-tiktok-empty">
+        <span class="material-symbols-outlined">smart_display</span>
+        <p>No se pudieron cargar los videos en este momento.</p>
+        <a href="./client/modules/tiktok/tiktok.html" class="home-tiktok-more-btn">
+          <span>Ir al Vídeo Catálogo</span>
+          <span class="material-symbols-outlined">arrow_forward</span>
+        </a>
+      </div>
+    `;
+  }
+}
+
 // ==========================================================================
 // CONEXIÓN DIRECTA CON BACKEND DJANGO
 // ==========================================================================
@@ -657,6 +828,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initGlobalComponents();
   renderBenefits();
   renderFloatingDock();
+  setupFloatingDockFooterObserver();
+  renderTikTokShowcase();
   loadBackendData();
 
   // Cerrar modal al pulsar fuera de la tarjeta

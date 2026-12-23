@@ -398,7 +398,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (window.OrderService?.buildDirectProductQuoteUrl) {
         btnQuote.href = window.OrderService.buildDirectProductQuoteUrl(currentProduct, quantity);
       } else {
-        const phone = window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '573001234567';
+        const phone = window.CONFIG?.WHATSAPP_PHONE || window.CONFIG?.whatsappNumber || '584247544521';
         const msg = `¡Hola Comercializadora EL VECINO! Me interesa solicitar cotización del equipo: *${currentProduct.name}*. Cantidad: ${quantity} unidad(es).`;
         btnQuote.href = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
       }

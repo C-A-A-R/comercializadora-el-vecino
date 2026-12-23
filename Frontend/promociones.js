@@ -38,7 +38,7 @@ async function initPromocionesPage() {
  * Genera el enlace oficial a WhatsApp con mensaje codificado
  */
 function getWhatsAppLink(message) {
-  const phone = window.CONFIG?.whatsappNumber || '584120000000';
+  const phone = window.CONFIG?.whatsappNumber || '584247544521';
   const encodedMsg = encodeURIComponent(message || window.CONFIG?.whatsappTemplates?.generalQuote || '¡Hola El Vecino!');
   return `https://wa.me/${phone}?text=${encodedMsg}`;
 }
@@ -454,7 +454,7 @@ function setupWhatsAppFloatingBtn() {
   const dock = document.getElementById("floatingDock");
   if (!dock) return;
 
-  const phone = window.CONFIG?.whatsappNumber || '584120000000';
+  const phone = window.CONFIG?.whatsappNumber || '584247544521';
   const msg = window.CONFIG?.whatsappTemplates?.generalQuote || '¡Hola El Vecino! Deseo cotizar las promociones y combos de temporada.';
   const link = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 

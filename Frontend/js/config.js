@@ -8,10 +8,12 @@ const CONFIG = {
   storeName: 'EL VECINO',
   APP_NAME: 'EL VECINO',
   APP_TAGLINE: 'Electro & Hogar',
-  whatsappNumber: '573001234567',
-  WHATSAPP_PHONE: '573001234567',
+  whatsappNumber: '584247544521',
+  WHATSAPP_PHONE: '584247544521',
   DEFAULT_ADVISOR: 'Terminal Bodega Central',
-  API_BASE_URL: 'http://localhost:8000/api', // Base API del backend Django
+  API_BASE_URL: (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+    ? 'http://localhost:8000/api'
+    : 'https://api.comercializadoraelvecino.com/api', // Base API del backend Django
   USE_MOCKS: false,                          // Exclusivamente Backend real Django
   DEBUG: false,
   CURRENCY_LOCALE: 'es-CO',
