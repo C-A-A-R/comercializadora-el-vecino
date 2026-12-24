@@ -1,11 +1,7 @@
 User-agent: *
 Allow: /
 
-# Rutas privadas, administrativas y endpoints técnicos
-Disallow: /admin/
-Disallow: /loguin.html
+# Endpoints técnicos no indexables
 Disallow: /api/
-Disallow: /swagger/
-Disallow: /redoc/
 
 Sitemap: https://comercializadoraelvecino.com/sitemap.xml

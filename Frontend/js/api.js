@@ -99,8 +99,14 @@ export class Api {
           window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: { url } }));
 
           if (window.location.pathname.includes('/admin/')) {
-            const loginUrl = window.location.pathname.replace(/\/admin\/.*$/, '/loguin.html?redirect=admin&error=session_expired');
-            window.location.replace(loginUrl);
+            const hasManagerDevice = Boolean(
+              localStorage.getItem('ev_manager_device_token') ||
+              sessionStorage.getItem('ev_manager_device_token')
+            );
+            const targetUrl = hasManagerDevice
+              ? window.location.pathname.replace(/\/admin\/.*$/, '/acceso-gerencia-ev26/?redirect=admin&error=session_expired')
+              : window.location.pathname.replace(/\/admin\/.*$/, '/index.html');
+            window.location.replace(targetUrl);
           }
         }
         const err = new Error(errorData.message || 'Credenciales inválidas o sesión expirada.');
@@ -115,6 +121,8 @@ export class Api {
         window.dispatchEvent(new CustomEvent('auth:forbidden', { detail: { url } }));
         const err = new Error(errorData.message || 'No tienes permisos para realizar esta acción.');
         err.isForbidden = true;
+        err.status = 403;
+        err.data = errorData;
         throw err;
       }
 

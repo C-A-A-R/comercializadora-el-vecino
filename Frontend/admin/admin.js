@@ -257,15 +257,44 @@ function setupMobileDrawer() {
   });
 }
 
-// Inicialización robusta del enrutador asíncrono
-function startAdminApp() {
+// Cierre automático de sesión por inactividad (30 minutos)
+function setupIdleLogout(timeoutMs = 30 * 60 * 1000) {
+  let idleTimer = null;
+  const resetTimer = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      AuthGuard.clearSession();
+      AuthGuard.redirectUnauthorized('idle_timeout');
+    }, timeoutMs);
+  };
+  ['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(evt => {
+    window.addEventListener(evt, resetTimer, { passive: true });
+  });
+  resetTimer();
+}
+
+// Inicialización robusta del enrutador asíncrono con verificación real contra /api/auth/me/
+async function startAdminApp() {
   console.log('[admin.js] Ejecutando bootstrap del panel...');
-  if (AdminOps.init()) {
-    const router = new AsyncRouter(routes, appTarget);
-    router.init();
-    window.adminRouter = router;
-    setupMobileDrawer();
+  if (!AdminOps.init()) return;
+
+  if (appTarget) {
+    appTarget.innerHTML = `
+      <div class="w-full min-h-screen flex flex-col items-center justify-center gap-3 text-gray-500">
+        <span class="material-symbols-outlined text-4xl text-electric-blue animate-spin">progress_activity</span>
+        <p class="text-sm font-semibold">Verificando sesión gerencial segura...</p>
+      </div>
+    `;
   }
+
+  const verified = await AuthGuard.verifySessionWithServer();
+  if (!verified) return;
+
+  const router = new AsyncRouter(routes, appTarget);
+  router.init();
+  window.adminRouter = router;
+  setupMobileDrawer();
+  setupIdleLogout();
 }
 
 if (document.readyState === 'loading') {

@@ -1,4 +1,5 @@
 from django_settings_env import Env
+from corsheaders.defaults import default_headers
 from datetime import timedelta
 from pathlib import Path
 import os
@@ -164,6 +165,24 @@ CORS_ALLOWED_ORIGINS = env.list(
 
 CORS_ALLOW_ALL_ORIGINS = env.bool('CORS_ALLOW_ALL_ORIGINS', default=False)
 CORS_ALLOW_CREDENTIALS = env.bool('CORS_ALLOW_CREDENTIALS', default=True)
+CORS_ALLOW_HEADERS = list(default_headers) + [
+    'x-manager-device',
+]
+
+# Seguridad del Portal Gerencial (Llave de Dispositivo + Anti Fuerza Bruta)
+MANAGER_ACCESS_KEY = env('MANAGER_ACCESS_KEY', default='')
+MANAGER_DEVICE_TTL_DAYS = env.int('MANAGER_DEVICE_TTL_DAYS', default=30)
+AUTH_RATE_LIMIT_MAX_ATTEMPTS = env.int('AUTH_RATE_LIMIT_MAX_ATTEMPTS', default=5)
+AUTH_RATE_LIMIT_WINDOW_SECONDS = env.int('AUTH_RATE_LIMIT_WINDOW_SECONDS', default=900)
+
+_AUTH_CACHE_DIR = os.path.join(BASE_DIR.parent, '.auth_cache')
+os.makedirs(_AUTH_CACHE_DIR, exist_ok=True)
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+        'LOCATION': _AUTH_CACHE_DIR,
+    }
+}
 
 SIMPLE_JWT = {
     # Access token corto para reducir la ventana de exposición si se filtra

@@ -82,7 +82,16 @@ const AuthService = {
         password
       };
 
-      const response = await api.post('/auth/login', payload);
+      const deviceToken =
+        localStorage.getItem('ev_manager_device_token') ||
+        sessionStorage.getItem('ev_manager_device_token') ||
+        '';
+
+      const response = await api.post(
+        '/auth/login',
+        payload,
+        deviceToken ? { headers: { 'X-Manager-Device': deviceToken } } : {}
+      );
 
       if (response && (response.token || response.access)) {
         const token = response.token || response.access;

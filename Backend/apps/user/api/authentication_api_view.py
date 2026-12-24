@@ -3,6 +3,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.base.auth_views import (
+    enforce_manager_gate_and_rate_limit,
+    get_client_ip,
+    rate_limit_clear,
+    rate_limit_record_failure,
+)
 from apps.user.models import User
 from apps.user.api.permisos import CanUpdatePassword
 from apps.user.api.serializers import (
@@ -22,9 +28,28 @@ class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
+        identifier = str(
+            request.data.get("username")
+            or request.data.get("email")
+            or request.data.get("identifier")
+            or ""
+        ).strip()
+        guard_resp = enforce_manager_gate_and_rate_limit(request, identifier=identifier)
+        if guard_resp is not None:
+            return guard_resp
+
+        ip = get_client_ip(request)
         serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            rate_limit_record_failure('login_ip', ip)
+            if identifier:
+                rate_limit_record_failure('login_id', f"{ip}:{identifier.lower()}")
+            serializer.is_valid(raise_exception=True)
+
         user = serializer.validated_data["user"]
+        rate_limit_clear('login_ip', ip)
+        if identifier:
+            rate_limit_clear('login_id', f"{ip}:{identifier.lower()}")
 
         refresh = RefreshToken.for_user(user)
 

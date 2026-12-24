@@ -19,13 +19,20 @@ schema_view = get_schema_view(
     permission_classes=[permissions.AllowAny],
 )
 
-from apps.base.auth_views import LoginView, CurrentUserView
+from apps.base.auth_views import (
+    LoginView,
+    CurrentUserView,
+    ManagerGateVerifyView,
+    ManagerGateStatusView,
+)
 from rest_framework_simplejwt.views import TokenRefreshView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
 
-    # Authentication Endpoints (JWT)
+    # Authentication & Manager Gate Endpoints (JWT + Dispositivo Autorizado)
+    path('api/auth/manager-gate/', ManagerGateVerifyView.as_view(), name='auth-manager-gate'),
+    path('api/auth/manager-gate/status/', ManagerGateStatusView.as_view(), name='auth-manager-gate-status'),
     path('api/auth/login/', LoginView.as_view(), name='auth-login'),
     path('api/auth/refresh/', TokenRefreshView.as_view(), name='auth-refresh'),
     path('api/auth/me/', CurrentUserView.as_view(), name='auth-current-user'),
@@ -38,13 +45,14 @@ urlpatterns = [
     path('api/tiktok/', include('apps.tiktok.api.routers')),
     path('api/users/', include('apps.user.api.routers')),
     path('api/user/', include('apps.user.api.routers')),
-
-    # Swagger / Redoc API Documentation
-    path('swagger<format>/', schema_view.without_ui(cache_timeout=0), name='schema-json'),
-    path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
-    path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
 ]
 
 if settings.DEBUG:
+    # Documentación interactiva Swagger / Redoc expuesta únicamente en entorno local de desarrollo
+    urlpatterns += [
+        path('swagger<format>/', schema_view.without_ui(cache_timeout=0), name='schema-json'),
+        path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
+        path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
+    ]
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

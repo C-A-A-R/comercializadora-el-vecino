@@ -151,6 +151,46 @@ const Footer = {
     } else {
       target.innerHTML = footerHtml;
     }
+
+    this.bindPrivatePortalShortcut(rootPrefix);
+  },
+
+  /**
+   * Gesto secreto discreto para Gerencia (sin botones ni pistas visuales para clientes):
+   * - 5 clics/toques rápidos sobre el logo del footer (< 3 segundos)
+   * - Atajo de teclado Ctrl + Shift + L (en PC)
+   */
+  bindPrivatePortalShortcut(rootPrefix) {
+    const portalUrl = `${rootPrefix}acceso-gerencia-ev26/`;
+
+    const brandEl = document.querySelector('.footer-brand');
+    if (brandEl && !brandEl.dataset.evGateBound) {
+      brandEl.dataset.evGateBound = '1';
+      let tapCount = 0;
+      let tapTimer = null;
+      brandEl.addEventListener('click', () => {
+        tapCount += 1;
+        clearTimeout(tapTimer);
+        if (tapCount >= 5) {
+          tapCount = 0;
+          window.location.href = portalUrl;
+          return;
+        }
+        tapTimer = setTimeout(() => { tapCount = 0; }, 2800);
+      });
+    }
+
+    if (!window.__evPortalKeyBound) {
+      window.__evPortalKeyBound = true;
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return;
+        if (e.ctrlKey && e.shiftKey && (e.key === 'L' || e.key === 'l')) {
+          e.preventDefault();
+          window.location.href = portalUrl;
+        }
+      });
+    }
   }
 };
 
