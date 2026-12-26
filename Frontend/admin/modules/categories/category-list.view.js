@@ -604,19 +604,13 @@ export const CategoryListView = {
           is_active: isActive
         };
 
-        // Manejo de imagen (convertir a Base64 si hay archivo nuevo)
+        // Manejo de imagen (subir como archivo multipart real para ImageField de Django)
         if (catImageInput && catImageInput.files.length > 0) {
-          try {
-            const base64Image = await this.readFileAsBase64(catImageInput.files[0]);
-            data.image = base64Image;
-          } catch (err) {
-            console.error('Error al procesar imagen:', err);
-            Toast.show('Error al procesar la imagen', 'error');
-            return;
-          }
+          data.imageFile = catImageInput.files[0];
         } else if (this.currentCategoryImage === null) {
           // Si el usuario dio click en "Quitar imagen actual"
           data.image = null;
+          data.category_image = null;
         }
 
         if (id) data.id = id;
@@ -636,7 +630,10 @@ export const CategoryListView = {
       });
     }
 
-    // 6. Switch Toggle de Estado Activo/Inactivo
+    // 6. Switch Toggle de Estado Activo/Inactivo y Acciones (enlazados una sola vez en document)
+    if (this.documentEventsBound) return;
+    this.documentEventsBound = true;
+
     document.addEventListener('change', async (e) => {
       const toggle = e.target.closest('[data-action="toggle-cat-status"]');
       if (toggle) {
@@ -665,35 +662,43 @@ export const CategoryListView = {
       if (btnEdit) {
         const id = btnEdit.dataset.id;
         const cat = this.allCategories.find(c => c.id == id);
-        if (cat && modalCat) {
+        const modalEl = document.getElementById('modal-category');
+        const imgPreviewEl = document.getElementById('cat-image-preview-container');
+        const removeImgBtnEl = document.getElementById('btn-remove-cat-image');
+        const imgInputEl = document.getElementById('cat-image');
+        const tagsEl = document.getElementById('tags-container');
+        if (cat && modalEl) {
           document.getElementById('cat-id').value = cat.id;
           document.getElementById('cat-name').value = cat.name || cat.category_name || '';
           document.getElementById('cat-desc').value = cat.description || '';
           document.getElementById('cat-active').checked = cat.is_active !== false;
           document.getElementById('cat-modal-title').innerText = 'Editar Categoría';
+          if (imgInputEl) imgInputEl.value = '';
           
-          // Cargar imagen existente si hay
-          if (cat.image && catImagePreview) {
-            catImagePreview.innerHTML = `<img src="${cat.image}" class="w-full h-full object-cover">`;
-            if (btnRemoveCatImage) btnRemoveCatImage.classList.remove('hidden');
+          // Cargar imagen existente si hay (category_image es el campo real del serializer)
+          const existingImg = cat.category_image || cat.image || '';
+          this.currentCategoryImage = existingImg || undefined;
+          if (existingImg && imgPreviewEl) {
+            imgPreviewEl.innerHTML = `<img src="${existingImg}" class="w-full h-full object-cover">`;
+            if (removeImgBtnEl) removeImgBtnEl.classList.remove('hidden');
           } else {
-            if (catImagePreview) catImagePreview.innerHTML = '<span class="text-gray-400 text-xs text-center px-2">Vista previa</span>';
-            if (btnRemoveCatImage) btnRemoveCatImage.classList.add('hidden');
+            if (imgPreviewEl) imgPreviewEl.innerHTML = '<span class="text-gray-400 text-xs text-center px-2">Vista previa</span>';
+            if (removeImgBtnEl) removeImgBtnEl.classList.add('hidden');
           }
           
           // Cargar subcategorías dinámicas
           this.deletedSubCategoryIds = [];
-          if (tagsContainer) {
-            tagsContainer.innerHTML = '';
+          if (tagsEl) {
+            tagsEl.innerHTML = '';
             const subs = Array.isArray(cat.sub_categories) && cat.sub_categories.length > 0
               ? cat.sub_categories
               : (cat.tags || []).map(t => ({ id: '', sub_category_name: t }));
             subs.forEach(sub => {
-              tagsContainer.insertAdjacentHTML('beforeend', this.renderTagRow(sub.sub_category_name || sub, sub.id || ''));
+              tagsEl.insertAdjacentHTML('beforeend', this.renderTagRow(sub.sub_category_name || sub, sub.id || ''));
             });
           }
           
-          modalCat.showModal();
+          modalEl.showModal();
         }
         return;
       }

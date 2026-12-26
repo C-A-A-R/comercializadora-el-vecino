@@ -9,6 +9,14 @@ export const ComboFormView = {
   imageFile: null,
   currentCombo: null,
 
+  // Helper para formatear Date en formato local para <input type="datetime-local"> (YYYY-MM-DDTHH:mm)
+  formatDateTimeLocal(dateInput) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  },
+
   // Helper para leer archivo como Base64
   readFileAsBase64(file) {
     return new Promise((resolve, reject) => {
@@ -23,12 +31,14 @@ export const ComboFormView = {
     const isEdit = Boolean(comboId);
     this.imageFile = null;
     this.previewImageUrl = '';
+    const nowMs = Date.now();
     let combo = {
       name: '',
       description: '',
       price_combo_usd: '',
-      start_date: new Date().toISOString().slice(0, 16),
-      end_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16),
+      // 1 minuto atrás en hora local para que el combo quede inmediatamente vigente al guardar
+      start_date: this.formatDateTimeLocal(new Date(nowMs - 60 * 1000)),
+      end_date: this.formatDateTimeLocal(new Date(nowMs + 30 * 86400000)),
       items: [],
       image: null
     };
@@ -40,8 +50,8 @@ export const ComboFormView = {
           const rawUsd = Number(data.fixed_price_usd || data.price_combo_usd || (data.price ? data.price / 4200 : 0));
           const toLocalInput = (val, fallback) => {
             if (!val) return fallback;
-            const d = new Date(val);
-            return Number.isNaN(d.getTime()) ? fallback : d.toISOString().slice(0, 16);
+            const formatted = this.formatDateTimeLocal(val);
+            return formatted || fallback;
           };
           combo = {
             ...combo,
@@ -286,7 +296,11 @@ export const ComboFormView = {
     };
 
     // Enlazar submit e interacciones del formulario ANTES de la carga asíncrona del catálogo
-    document.getElementById('add-product-btn')?.addEventListener('click', () => {
+    const addSelectedProduct = () => {
+      if (!this.allProducts.length) {
+        Toast.show('Espera un segundo mientras termina de cargar el catálogo de productos...', 'info');
+        return;
+      }
       const rawValue = (select?.value || '').trim();
       const product = findProduct(rawValue);
       if (!product) {
@@ -303,6 +317,14 @@ export const ComboFormView = {
       if (select) select.value = '';
       this.renderSelectedItems();
       this.updateCalculations();
+    };
+
+    document.getElementById('add-product-btn')?.addEventListener('click', addSelectedProduct);
+    select?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSelectedProduct();
+      }
     });
 
     // Preview de imagen
@@ -349,9 +371,15 @@ export const ComboFormView = {
     });
 
     // Cargar catálogo completo en segundo plano para el datalist y enriquecer precios/marcas
+    if (select) {
+      select.placeholder = 'Cargando catálogo de productos...';
+    }
     try {
       const data = await ProductService.listAll();
       this.allProducts = data.results || [];
+      if (select) {
+        select.placeholder = `Buscar entre ${this.allProducts.length} productos por nombre, marca o SKU...`;
+      }
       const options = document.getElementById('combo-product-options');
       if (options) {
         options.innerHTML = this.allProducts.map(p => `

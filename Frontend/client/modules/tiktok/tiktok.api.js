@@ -92,14 +92,15 @@ const TiktokApi = {
   },
 
   /**
-   * Verifica la disponibilidad en TikTok de un video almacenado mediante Api.post().
+   * Verifica la disponibilidad en TikTok de un video almacenado mediante Api.get()
+   * (método seguro compatible con usuarios anónimos sin disparar 401).
    */
   async verifyVideo(id) {
     if (!id) return null;
     try {
-      return await this._getClient().post(`/tiktok/videos/${id}/verify/`, {});
+      return await this._getClient().get(`/tiktok/videos/${id}/verify/`);
     } catch (error) {
-      console.error(`[TiktokApi] Error verificando disponibilidad del video #${id}:`, error);
+      console.warn(`[TiktokApi] Error verificando disponibilidad del video #${id}:`, error?.message || error);
       throw error;
     }
   },

@@ -148,7 +148,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     const close = () => {
       modal.classList.remove('open');
-      modal.style.display = 'none';
       document.body.style.overflow = '';
     };
     document.getElementById('btnPromoFullscreenClose').onclick = close;

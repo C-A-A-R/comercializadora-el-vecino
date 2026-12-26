@@ -107,7 +107,10 @@ class CategoryViewSet(BaseViewSet):
             .annotate(
                 annotated_products_count=Count(
                     'sub_categories__products',
-                    filter=Q(sub_categories__products__is_deleted=False),
+                    filter=Q(
+                        sub_categories__is_deleted=False,
+                        sub_categories__products__is_deleted=False,
+                    ),
                     distinct=True,
                 )
             )

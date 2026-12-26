@@ -330,6 +330,7 @@ window.openPromoModal = function(promoId) {
   if (!modal || !modalContent) return;
 
   const isCombo = Boolean(promo.isCombo || promo.type === 'combo');
+  const iconName = isCombo ? 'auto_awesome' : 'percent';
   const items = Array.isArray(promo.items) ? promo.items : [];
   promo.title = safeOfferText(promo.title, safeOfferText(promo.name, isCombo ? 'Combo Promocional' : 'Promoción Especial'));
   promo.description = safeOfferText(promo.description, safeOfferText(promo.tagline));

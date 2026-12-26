@@ -9,6 +9,14 @@ export const PromotionFormView = {
   previewImageUrl: '',
   imageFile: null,
 
+  // Helper para formatear Date en formato local para <input type="datetime-local"> (YYYY-MM-DDTHH:mm)
+  formatDateTimeLocal(dateInput) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  },
+
   // Helper para leer archivo como Base64
   readFileAsBase64(file) {
     return new Promise((resolve, reject) => {
@@ -24,6 +32,7 @@ export const PromotionFormView = {
     this.imageFile = null;
     this.selectedProduct = null;
     this.previewImageUrl = '';
+    const nowMs = Date.now();
     let promo = {
       name: '',
       product_id: '',
@@ -31,8 +40,9 @@ export const PromotionFormView = {
       discount_value: 10,
       description: '',
       is_active: true,
-      start_date: new Date().toISOString().slice(0, 16),
-      end_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16),
+      // 1 minuto atrás en hora local para que la promoción quede vigente de inmediato al guardar
+      start_date: this.formatDateTimeLocal(new Date(nowMs - 60 * 1000)),
+      end_date: this.formatDateTimeLocal(new Date(nowMs + 30 * 86400000)),
       image: null
     };
 
@@ -42,8 +52,8 @@ export const PromotionFormView = {
         if (data) {
           const toLocalInput = (val, fallback) => {
             if (!val) return fallback;
-            const d = new Date(val);
-            return Number.isNaN(d.getTime()) ? fallback : d.toISOString().slice(0, 16);
+            const formatted = this.formatDateTimeLocal(val);
+            return formatted || fallback;
           };
           promo = {
             ...promo,
@@ -416,6 +426,19 @@ export const PromotionFormView = {
         return;
       }
 
+      const shouldBeActive = Boolean(document.getElementById('promo-active')?.checked);
+      let effectiveStart = startDateObj;
+      let effectiveEnd = endDateObj;
+      const nowObj = new Date();
+
+      // Si el administrador desmarca "Publicar promoción como Activa", se guarda pausada ajustando vigencia al pasado
+      if (!shouldBeActive && effectiveStart <= nowObj && effectiveEnd >= nowObj) {
+        effectiveEnd = new Date(nowObj.getTime() - 60 * 1000);
+        if (effectiveStart > effectiveEnd) {
+          effectiveStart = new Date(nowObj.getTime() - 2 * 60 * 1000);
+        }
+      }
+
       const payload = {
         name,
         product_id: parseInt(prodId, 10),
@@ -429,9 +452,9 @@ export const PromotionFormView = {
         discount_value: discVal,
         discounted_value: discVal,
         description: (document.getElementById('promo-description')?.value || '').trim(),
-        start_date: startDateObj.toISOString(),
-        end_date: endDateObj.toISOString(),
-        is_active: Boolean(document.getElementById('promo-active')?.checked)
+        start_date: effectiveStart.toISOString(),
+        end_date: effectiveEnd.toISOString(),
+        is_active: shouldBeActive
       };
 
       if (this.imageFile) {
@@ -473,9 +496,15 @@ export const PromotionFormView = {
     });
 
     // Cargar TODOS los productos en segundo plano (recorriendo todas las páginas)
+    if (productSelect && !productSelect.value) {
+      productSelect.placeholder = 'Cargando catálogo de productos...';
+    }
     try {
       const data = await ProductService.listAll();
       this.products = data.results || [];
+      if (productSelect) {
+        productSelect.placeholder = `Buscar entre ${this.products.length} productos por nombre, marca o SKU...`;
+      }
       const options = document.getElementById('promo-product-options');
       if (options) {
         options.innerHTML = this.products.map(p =>

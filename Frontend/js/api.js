@@ -130,12 +130,16 @@ export class Api {
         const errorData = await response.json().catch(() => ({
           message: response.statusText
         }));
-        const err = new Error(
-          errorData.detail ||
-          errorData.message ||
-          errorData.error ||
-          `Error del servidor: ${response.status}`
-        );
+        let errorMessage = errorData.detail || errorData.message || errorData.error || '';
+        if (!errorMessage && errorData && typeof errorData === 'object') {
+          const fieldMsgs = Object.entries(errorData)
+            .map(([, val]) => (Array.isArray(val) ? val.join(' ') : (typeof val === 'string' ? val : '')))
+            .filter(Boolean);
+          if (fieldMsgs.length > 0) {
+            errorMessage = fieldMsgs.join(' | ');
+          }
+        }
+        const err = new Error(errorMessage || `Error del servidor: ${response.status}`);
         err.status = response.status;
         err.data = errorData;
         throw err;

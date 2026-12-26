@@ -100,9 +100,21 @@ export const CategoryService = {
       is_active: data.is_active !== undefined ? Boolean(data.is_active) : true
     };
 
+    let requestBody = payload;
+    if (data.imageFile instanceof File) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) formData.append(key, String(value));
+      });
+      formData.append('category_image', data.imageFile);
+      requestBody = formData;
+    } else if (data.image === null || data.category_image === null) {
+      payload.category_image = null;
+    }
+
     const savedCat = data.id
-      ? await api.patch(`/categories/${data.id}/`, payload)
-      : await api.post('/categories/', payload);
+      ? await api.patch(`/categories/${data.id}/`, requestBody)
+      : await api.post('/categories/', requestBody);
 
     const categoryId = savedCat?.id || data.id;
     if (categoryId) {

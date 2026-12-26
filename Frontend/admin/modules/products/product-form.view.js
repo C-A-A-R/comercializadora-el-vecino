@@ -82,7 +82,9 @@ export const ProductFormView = {
           product = {
             ...product,
             ...data,
-            category_id: data.category?.id || (data.categories && data.categories[0]) || '',
+            category_id: derivedCatId,
+            sub_category_id: derivedSubId,
+            sub_categories: derivedSubId ? [derivedSubId] : (data.sub_categories || []),
             subcategory: data.subcategory || '',
             features: data.features || data.specs || []
           };
@@ -161,10 +163,10 @@ export const ProductFormView = {
             <!-- Subcategoría reactiva a la categoría seleccionada -->
             <div>
               <div class="flex items-center justify-between mb-1">
-                <label class="block text-xs font-semibold text-gray-700 uppercase">Subcategoría</label>
-                <span class="text-[10px] text-gray-400">Tipo de producto</span>
+                <label class="block text-xs font-semibold text-gray-700 uppercase">Subcategoría *</label>
+                <span class="text-[10px] text-gray-400">Requerida para clasificar</span>
               </div>
-              <select id="prod-subcategory" class="w-full px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none bg-white">
+              <select id="prod-subcategory" required class="w-full px-3 py-2 border border-slate-border rounded-lg text-sm focus:ring-2 focus:ring-electric-blue outline-none bg-white">
                 <option value="">-- Seleccionar subcategoría --</option>
               </select>
             </div>
@@ -291,7 +293,7 @@ export const ProductFormView = {
     `;
   },
 
-  updateSubcategoriesDropdown(categoryId, selectedSubcategory = '') {
+  updateSubcategoriesDropdown(categoryId, selectedSubcategoryIdOrName = '') {
     const subcatSelect = document.getElementById('prod-subcategory');
     if (!subcatSelect) return;
 
@@ -299,26 +301,25 @@ export const ProductFormView = {
     if (!categoryId) return;
 
     const cat = this.categories.find(c => String(c.id) === String(categoryId));
-    if (cat && Array.isArray(cat.tags) && cat.tags.length > 0) {
-      cat.tags.forEach(tag => {
-        const opt = document.createElement('option');
-        opt.value = tag;
-        opt.textContent = tag;
-        if (selectedSubcategory && (tag.toLowerCase() === selectedSubcategory.toLowerCase())) {
-          opt.selected = true;
-        }
-        subcatSelect.appendChild(opt);
-      });
+    // Priorizar subcategorías reales (con ID) provenientes del backend
+    let matchingSubs = (this.subcategories || []).filter(s => String(s.category) === String(categoryId));
+    if (!matchingSubs.length && cat && Array.isArray(cat.sub_categories) && cat.sub_categories.length > 0) {
+      matchingSubs = cat.sub_categories;
     }
 
-    // Si tiene una subcategoría guardada que no está en los tags, agregarla
-    if (selectedSubcategory && !Array.from(subcatSelect.options).some(o => o.value.toLowerCase() === selectedSubcategory.toLowerCase())) {
-      const customOpt = document.createElement('option');
-      customOpt.value = selectedSubcategory;
-      customOpt.textContent = selectedSubcategory;
-      customOpt.selected = true;
-      subcatSelect.appendChild(customOpt);
-    }
+    const targetNorm = String(selectedSubcategoryIdOrName || '').trim().toLowerCase();
+    matchingSubs.forEach(sub => {
+      const subId = sub.id;
+      const subName = sub.sub_category_name || sub.name || '';
+      if (!subId || !subName) return;
+      const opt = document.createElement('option');
+      opt.value = String(subId);
+      opt.textContent = subName;
+      if (targetNorm && (String(subId) === targetNorm || subName.toLowerCase() === targetNorm)) {
+        opt.selected = true;
+      }
+      subcatSelect.appendChild(opt);
+    });
   },
 
   bindEvents() {
@@ -327,7 +328,10 @@ export const ProductFormView = {
 
     const catSelect = document.getElementById('prod-category');
     const initialCatId = catSelect ? catSelect.value : '';
-    const initialSubcat = this.currentProduct?.subcategory || '';
+    const initialSubcat = this.currentProduct?.sub_category_id
+      || (Array.isArray(this.currentProduct?.sub_categories) && this.currentProduct.sub_categories[0])
+      || this.currentProduct?.subcategory
+      || '';
 
     // Poblar subcategorías iniciales
     if (initialCatId) {
@@ -372,9 +376,13 @@ export const ProductFormView = {
           is_active: true
         });
 
-        // Recargar categorías
-        const catData = await CategoryService.listCategories();
-        this.categories = catData.results || [];
+        // Recargar categorías y subcategorías completas
+        const [allCats, allSubcats] = await Promise.all([
+          CategoryService.listAllCategories(),
+          CategoryService.listSubCategories()
+        ]);
+        this.categories = Array.isArray(allCats) ? allCats : [];
+        this.subcategories = Array.isArray(allSubcats) ? allSubcats : [];
 
         // Repoblar select de categorías y seleccionar la nueva
         if (catSelect) {
@@ -452,8 +460,16 @@ export const ProductFormView = {
       
       const id = document.getElementById('product-id').value;
       const catVal = document.getElementById('prod-category').value;
-      const subcatVal = document.getElementById('prod-subcategory').value;
+      const subcatSelect = document.getElementById('prod-subcategory');
+      const subcatVal = subcatSelect?.value || '';
+      const subcatId = subcatVal ? parseInt(subcatVal, 10) : NaN;
+      const subcatLabel = subcatSelect?.selectedOptions?.[0]?.textContent?.trim() || '';
       const usdVal = parseFloat(document.getElementById('prod-price-usd').value) || 0;
+
+      if (!Number.isFinite(subcatId) || subcatId <= 0) {
+        Toast.show('Debe seleccionar una subcategoría válida para el producto', 'error');
+        return;
+      }
 
       const features = [];
       document.querySelectorAll('.feature-row').forEach(row => {
@@ -473,7 +489,9 @@ export const ProductFormView = {
         brand: document.getElementById('prod-brand').value.trim(),
         capacity: document.getElementById('prod-capacity').value.trim(),
         voltage: document.getElementById('prod-voltage').value,
-        subcategory: subcatVal,
+        subcategory: subcatLabel,
+        sub_category_id: subcatId,
+        sub_categories: [subcatId],
         price_usd: usdVal,
         price: usdVal * 4200,
         stock: this.currentProduct?.stock ?? 10,
@@ -481,7 +499,8 @@ export const ProductFormView = {
         is_active: document.getElementById('prod-active').checked,
         category_id: catVal ? parseInt(catVal, 10) : undefined,
         categories: catVal ? [parseInt(catVal, 10)] : [],
-        features: features
+        features: features,
+        deleted_feature_ids: this.deletedFeatureIds || []
       };
 
       if (imageInput && imageInput.files.length > 0) {

@@ -100,6 +100,7 @@ function createComboCardHTML(combo) {
           </div>
         `}
         <div class="combo-duo-badges">
+          <span class="badge badge-${badgeClass}">
             <span class="material-symbols-outlined">${iconName}</span>
             <span>${combo.badge || (isCombo ? 'COMBO BODEGA' : 'REBAJA FLASH')}</span>
           </span>

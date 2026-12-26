@@ -1108,7 +1108,8 @@ export const PromotionsHubView = {
     const customInput = document.getElementById('renew-custom-end');
     if (customInput) {
       const future = new Date(Date.now() + this.selectedDaysToRenew * 86400000);
-      customInput.value = future.toISOString().slice(0, 16);
+      const pad = (n) => String(n).padStart(2, '0');
+      customInput.value = `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())}T${pad(future.getHours())}:${pad(future.getMinutes())}`;
     }
   },
 

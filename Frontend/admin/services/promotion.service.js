@@ -185,7 +185,7 @@ export const PromotionService = {
   },
 
   async renewPromotion(id, days = 30, customEndDate = null) {
-    const newStart = new Date().toISOString();
+    const newStart = new Date(Date.now() - 60 * 1000).toISOString();
     const newEnd = customEndDate
       ? new Date(customEndDate).toISOString()
       : new Date(Date.now() + days * 86400000).toISOString();
