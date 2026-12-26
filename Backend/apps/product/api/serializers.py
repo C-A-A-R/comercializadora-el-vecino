@@ -13,7 +13,10 @@ class CategorySerializer(serializers.ModelSerializer):
     products_count = serializers.SerializerMethodField()
 
     def get_sub_categories(self, obj):
-        active_subs = obj.sub_categories.filter(is_deleted=False).order_by('sub_category_name')
+        if hasattr(obj, 'prefetched_active_sub_categories'):
+            active_subs = obj.prefetched_active_sub_categories
+        else:
+            active_subs = obj.sub_categories.filter(is_deleted=False).order_by('sub_category_name')
         return [
             {
                 'id': s.id,
@@ -24,6 +27,8 @@ class CategorySerializer(serializers.ModelSerializer):
         ]
 
     def get_products_count(self, obj):
+        if hasattr(obj, 'annotated_products_count'):
+            return obj.annotated_products_count
         return Product.objects.filter(
             is_deleted=False,
             sub_categories__category=obj,

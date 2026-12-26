@@ -21,6 +21,8 @@ export const ComboFormView = {
 
   async render(comboId = null) {
     const isEdit = Boolean(comboId);
+    this.imageFile = null;
+    this.previewImageUrl = '';
     let combo = {
       name: '',
       description: '',
@@ -35,12 +37,18 @@ export const ComboFormView = {
       try {
         const data = await ComboService.getById(comboId);
         if (data) {
+          const rawUsd = Number(data.fixed_price_usd || data.price_combo_usd || (data.price ? data.price / 4200 : 0));
+          const toLocalInput = (val, fallback) => {
+            if (!val) return fallback;
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? fallback : d.toISOString().slice(0, 16);
+          };
           combo = {
             ...combo,
             ...data,
-            price_combo_usd: data.fixed_price_usd || data.price_combo_usd || (data.price ? (data.price / 4200).toFixed(2) : ''),
-            start_date: data.start_date ? new Date(data.start_date).toISOString().slice(0, 16) : combo.start_date,
-            end_date: data.end_date ? new Date(data.end_date).toISOString().slice(0, 16) : combo.end_date
+            price_combo_usd: rawUsd > 0 ? rawUsd.toFixed(2) : '',
+            start_date: toLocalInput(data.start_date, combo.start_date),
+            end_date: toLocalInput(data.end_date, combo.end_date)
           };
           this.previewImageUrl = data.image || data.image_url || '';
         }
@@ -48,8 +56,6 @@ export const ComboFormView = {
         console.error('[ComboFormView] Error al cargar combo para edición:', err);
         Toast.show('Error al cargar datos del combo', 'error');
       }
-    } else {
-      this.previewImageUrl = '';
     }
 
     this.currentCombo = combo;
@@ -75,7 +81,7 @@ export const ComboFormView = {
           </a>
         </div>
 
-        <form id="combo-form" class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-border space-y-6 overflow-hidden">
+        <form id="combo-form" novalidate class="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-border space-y-6 overflow-hidden">
           <input type="hidden" id="combo-id" value="${comboId || ''}">
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -88,7 +94,7 @@ export const ComboFormView = {
                 required 
                 class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm focus:ring-2 focus:ring-electric-blue outline-none" 
                 placeholder="Ej: Combo Cocina Completa (Nevera + Microondas)" 
-                value="${combo.name || ''}"
+                value="${String(combo.name || '').replace(/"/g, '&quot;')}"
               />
             </div>
 
@@ -229,53 +235,72 @@ export const ComboFormView = {
     this.selectedItems = [];
     const select = document.getElementById('combo-product-select');
 
-    try {
-      const data = await ProductService.list();
-      this.allProducts = data.results || [];
-      const options = document.getElementById('combo-product-options');
-      if (options) {
-        options.innerHTML = this.allProducts.map(p => `
-          <option value="${p.id}|${p.name || p.product_name || ''} | ${p.sku || 'Sin SKU'}">
-        `).join('');
-      }
-
-      // Si estamos editando y hay items previos
-      if (this.currentCombo && Array.isArray(this.currentCombo.items) && this.currentCombo.items.length > 0) {
-        this.selectedItems = this.currentCombo.items.map(item => {
-          const prodId = item.product?.id || item.product;
-          const fullProd = this.allProducts.find(p => String(p.id) === String(prodId)) || item.product;
-          return {
-            product: fullProd,
-            quantity: Number(item.quantity) || 1
-          };
-        });
-        this.renderSelectedItems();
-        this.updateCalculations();
-      }
-    } catch (err) {
-      Toast.show('Error al cargar catálogo de productos', 'error');
+    // Precargar inmediatamente los productos existentes del combo (no bloquear la UI esperando listAll)
+    if (this.currentCombo && Array.isArray(this.currentCombo.items) && this.currentCombo.items.length > 0) {
+      this.selectedItems = this.currentCombo.items.map(item => ({
+        product: item.product,
+        quantity: Number(item.quantity) || 1
+      }));
+      this.renderSelectedItems();
+      this.updateCalculations();
     }
 
+    const normalizeSearch = (str) =>
+      String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+
+    const formatOptionLabel = (p) =>
+      `${p.id}|${p.name || p.product_name || ''}${p.brand ? ` (${p.brand})` : ''} | ${p.sku || 'Sin SKU'}`;
+
+    const findProduct = (rawValue) => {
+      const value = (rawValue || '').trim();
+      if (!value) return null;
+      const norm = normalizeSearch(value);
+
+      // 1. Coincidencia exacta por ID desde el formato "ID|Nombre | SKU"
+      const prodIdFromValue = value.includes('|') ? value.split('|')[0].trim() : null;
+      if (prodIdFromValue) {
+        const byId = this.allProducts.find(p => String(p.id) === String(prodIdFromValue));
+        if (byId) return byId;
+      }
+
+      // 2. Coincidencia exacta por nombre, SKU, código de barras o etiqueta completa
+      const exact = this.allProducts.find(p =>
+        normalizeSearch(p.name || p.product_name) === norm ||
+        normalizeSearch(p.sku) === norm ||
+        normalizeSearch(p.barcode) === norm ||
+        normalizeSearch(formatOptionLabel(p)) === norm
+      );
+      if (exact) return exact;
+
+      // 3. Coincidencia parcial insensible a acentos (nombre, marca, SKU, subcategoría)
+      return this.allProducts.find(p => {
+        const haystack = normalizeSearch(
+          `${p.name || p.product_name || ''} ${p.brand || ''} ${p.sku || ''} ${p.barcode || ''} ${p.subcategory || ''}`
+        );
+        return haystack.includes(norm);
+      }) || null;
+    };
+
+    // Enlazar submit e interacciones del formulario ANTES de la carga asíncrona del catálogo
     document.getElementById('add-product-btn')?.addEventListener('click', () => {
       const rawValue = (select?.value || '').trim();
-      const prodIdFromValue = rawValue.match(/^([^|]+)/)?.[1];
-      const product = this.allProducts.find(p =>
-        String(p.id) === String(prodIdFromValue) ||
-        (p.name || p.product_name || '').toLowerCase() === rawValue.toLowerCase() ||
-        (p.sku || '').toLowerCase() === rawValue.toLowerCase()
-      );
+      const product = findProduct(rawValue);
       if (!product) {
         Toast.show('Seleccione un producto válido de la lista', 'warning');
         return;
       }
       const prodId = product.id;
-      if (!product) return;
-      const existing = this.selectedItems.find(i => i.product.id === prodId);
+      const existing = this.selectedItems.find(i => String(i.product.id) === String(prodId));
       if (existing) {
         existing.quantity += 1;
       } else {
         this.selectedItems.push({ product, quantity: 1 });
       }
+      if (select) select.value = '';
       this.renderSelectedItems();
       this.updateCalculations();
     });
@@ -322,6 +347,31 @@ export const ComboFormView = {
       e.preventDefault();
       this.handleSubmit();
     });
+
+    // Cargar catálogo completo en segundo plano para el datalist y enriquecer precios/marcas
+    try {
+      const data = await ProductService.listAll();
+      this.allProducts = data.results || [];
+      const options = document.getElementById('combo-product-options');
+      if (options) {
+        options.innerHTML = this.allProducts.map(p => `
+          <option value="${formatOptionLabel(p).replace(/"/g, '&quot;')}">
+        `).join('');
+      }
+
+      if (this.selectedItems.length > 0) {
+        this.selectedItems = this.selectedItems.map(item => {
+          const prodId = item.product?.id || item.product;
+          const fullProd = this.allProducts.find(p => String(p.id) === String(prodId));
+          return fullProd ? { product: fullProd, quantity: item.quantity } : item;
+        });
+        this.renderSelectedItems();
+        this.updateCalculations();
+      }
+    } catch (err) {
+      console.error('[ComboFormView] Error al cargar catálogo de productos:', err);
+      Toast.show('Error al cargar catálogo de productos', 'error');
+    }
   },
 
   updateCalculations() {
@@ -415,9 +465,16 @@ export const ComboFormView = {
   },
 
   async handleSubmit() {
-    const id = document.getElementById('combo-id').value;
-    const name = document.getElementById('combo-name').value.trim();
-    const fixedPrice = parseFloat(document.getElementById('combo-fixed-price-usd').value);
+    const id = document.getElementById('combo-id')?.value;
+    const name = (document.getElementById('combo-name')?.value || '').trim();
+    const fixedPrice = parseFloat(document.getElementById('combo-fixed-price-usd')?.value);
+    const startVal = document.getElementById('combo-start')?.value || '';
+    const endVal = document.getElementById('combo-end')?.value || '';
+
+    if (!name) {
+      Toast.show('Debe indicar un nombre para el combo', 'warning');
+      return;
+    }
 
     const uniqueProductIds = new Set(this.selectedItems.map(item => String(item.product.id)));
     if (uniqueProductIds.size < 2) {
@@ -435,14 +492,30 @@ export const ComboFormView = {
       return;
     }
 
+    if (!startVal || !endVal) {
+      Toast.show('Debe indicar fecha de inicio y vencimiento del combo', 'warning');
+      return;
+    }
+
+    const startDateObj = new Date(startVal);
+    const endDateObj = new Date(endVal);
+    if (Number.isNaN(startDateObj.getTime()) || Number.isNaN(endDateObj.getTime())) {
+      Toast.show('Las fechas del combo no son válidas', 'error');
+      return;
+    }
+    if (endDateObj < startDateObj) {
+      Toast.show('La fecha de fin debe ser posterior a la fecha de inicio', 'error');
+      return;
+    }
+
     const payload = {
       name,
-      description: document.getElementById('combo-description').value.trim(),
+      description: (document.getElementById('combo-description')?.value || '').trim(),
       fixed_price_usd: fixedPrice,
       price_combo_usd: fixedPrice,
-      price: fixedPrice * 4200,
-      start_date: document.getElementById('combo-start').value,
-      end_date: document.getElementById('combo-end').value,
+      price: Number((fixedPrice * 4200).toFixed(2)),
+      start_date: startDateObj.toISOString(),
+      end_date: endDateObj.toISOString(),
       items: this.selectedItems.map(i => ({
         product_id: i.product.id,
         quantity: i.quantity
@@ -469,8 +542,17 @@ export const ComboFormView = {
       }
       window.location.hash = '#/combos';
     } catch (err) {
-      console.error(err);
-      Toast.show('Error al guardar combo: ' + (err.message || 'Error del servidor'), 'error');
+      console.error('[ComboFormView] Error al guardar combo:', err);
+      let msg = err?.message || 'Error del servidor';
+      if (err?.data && typeof err.data === 'object') {
+        const fieldMsgs = Object.entries(err.data)
+          .filter(([k]) => !['detail', 'message', 'error'].includes(k))
+          .map(([, v]) => (Array.isArray(v) ? v.join(' ') : String(v)))
+          .filter(Boolean);
+        if (fieldMsgs.length) msg = fieldMsgs.join(' | ');
+      }
+      Toast.show('Error al guardar combo: ' + msg, 'error');
+    } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerText = id ? 'Actualizar Combo' : 'Guardar Combo';

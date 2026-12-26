@@ -73,13 +73,12 @@ export const ComboService = {
       results = results.filter(c => !c.is_active);
     }
 
-    const totalItems = response?.total_items ?? response?.count ?? results.length;
+    const totalItems = filters.tab ? results.length : (response?.total_items ?? response?.count ?? results.length);
     const pageSize = response?.page_size ?? filters.page_size ?? 12;
-    const totalPages = response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize));
-    const currentPage = response?.current_page ?? filters.page ?? 1;
+    const totalPages = filters.tab ? 1 : (response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize)));
+    const currentPage = filters.tab ? 1 : (response?.current_page ?? filters.page ?? 1);
 
     return {
-      count: response?.total_items ?? response?.count ?? results.length,
       count: totalItems,
       total_items: totalItems,
       total_pages: totalPages,
@@ -87,7 +86,10 @@ export const ComboService = {
       page_size: pageSize,
       next: response?.next || null,
       previous: response?.previous || null,
-      results
+      results,
+      all_count: rawList.length,
+      active_count: rawList.filter(c => Boolean(c.is_active)).length,
+      paused_count: rawList.filter(c => !c.is_active).length
     };
   },
 
@@ -156,11 +158,32 @@ export const ComboService = {
   },
 
   async toggleActive(id, isActive) {
-    if (!isActive) {
-      return await api.delete(`/promotions/combos/${id}/`);
+    // No eliminar lógicamente al pausar: ajustar fechas de vigencia para conservar el combo en la BD
+    const nowMs = Date.now();
+    let current = null;
+    try {
+      current = await api.get(`/promotions/combos/${id}/`);
+    } catch (_) {
+      // Continuar con valores por defecto seguros
     }
-    const futureDate = new Date(Date.now() + 30 * 86400000).toISOString();
-    return await api.patch(`/promotions/combos/${id}/`, { end_date: futureDate });
+
+    if (!isActive) {
+      const endPast = new Date(nowMs - 60 * 1000).toISOString();
+      const payload = { end_date: endPast };
+      const startMs = current?.start_date ? new Date(current.start_date).getTime() : NaN;
+      if (!Number.isFinite(startMs) || startMs > nowMs - 60 * 1000) {
+        payload.start_date = new Date(nowMs - 2 * 60 * 1000).toISOString();
+      }
+      return await api.patch(`/promotions/combos/${id}/`, payload);
+    }
+
+    const futureDate = new Date(nowMs + 30 * 86400000).toISOString();
+    const payload = { end_date: futureDate };
+    const startMs = current?.start_date ? new Date(current.start_date).getTime() : NaN;
+    if (!Number.isFinite(startMs) || startMs > nowMs) {
+      payload.start_date = new Date(nowMs - 60 * 1000).toISOString();
+    }
+    return await api.patch(`/promotions/combos/${id}/`, payload);
   },
 
   async delete(id) {

@@ -102,6 +102,53 @@ export const ProductService = {
     };
   },
 
+  /**
+   * Obtiene TODOS los productos activos recorriendo todas las páginas del backend
+   * (max_page_size = 60). Evita que combos y promociones solo vean los primeros 12.
+   */
+  async listAll(filters = {}) {
+    const pageSize = 60;
+    const firstPage = await this.list({ ...filters, page: 1, page_size: pageSize });
+    const allResults = [...(firstPage.results || [])];
+    const totalPages = Number(firstPage.total_pages) || 1;
+
+    if (totalPages > 1) {
+      const pagePromises = [];
+      for (let p = 2; p <= totalPages; p += 1) {
+        pagePromises.push(
+          this.list({ ...filters, page: p, page_size: pageSize }).catch(() => ({ results: [] }))
+        );
+      }
+      const restPages = await Promise.all(pagePromises);
+      restPages.forEach(pageData => {
+        if (Array.isArray(pageData?.results)) {
+          allResults.push(...pageData.results);
+        }
+      });
+    }
+
+    // Deduplicar por id por seguridad
+    const seen = new Set();
+    const uniqueResults = allResults.filter(item => {
+      if (!item || item.id === undefined || item.id === null) return false;
+      const key = String(item.id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    return {
+      count: uniqueResults.length,
+      total_items: uniqueResults.length,
+      total_pages: 1,
+      current_page: 1,
+      page_size: uniqueResults.length || pageSize,
+      next: null,
+      previous: null,
+      results: uniqueResults
+    };
+  },
+
   async getById(id) {
     const data = await api.get(`/products/${id}/`);
     return normalizeProduct(data);

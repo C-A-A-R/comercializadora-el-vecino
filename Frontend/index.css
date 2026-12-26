@@ -336,129 +336,184 @@ textarea {
     radial-gradient(circle at 15% 80%, rgba(255, 0, 168, 0.2) 0%, transparent 40%),
     var(--deep-obsidian);
   color: var(--pure-white);
-  padding-top: var(--space-4xl);
-  padding-bottom: var(--space-4xl);
+  padding-top: 3rem;
+  padding-bottom: 3rem;
   position: relative;
   overflow: hidden;
-  border-bottom: 1px solid var(--border-glass);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hero-dark .container {
+  max-width: 86rem;
 }
 
 .hero-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.75fr);
-  gap: var(--space-xl);
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1.15fr) minmax(380px, 0.95fr);
+  gap: 3rem;
+  align-items: center;
 }
 
 .hero-content {
-  max-width: 800px;
+  max-width: 720px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.hero-content .badge {
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
 }
 
 .hero-media-column {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-lg);
+  width: 100%;
+  max-width: 440px;
+  margin-left: auto;
 }
 
 .hero-storefront-card {
-  width: fit-content;
-  max-width: 100%;
-  border-radius: var(--radius-lg);
+  width: 100%;
+  border-radius: 1.5rem;
   overflow: hidden;
-  border: 1px solid var(--border-glass);
-  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.55);
   background: var(--obsidian-surface);
 }
 
 .hero-storefront-img {
-  width: auto;
-  max-width: 100%;
-  max-height: 360px;
-  height: auto;
-  object-fit: contain;
+  width: 100%;
+  height: 410px;
+  object-fit: cover;
   display: block;
 }
 
-.hero-cashea-card {
-  width: 100%;
-  max-width: 210px;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  border: 1px solid rgba(255, 230, 0, 0.35);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
-  background: #FFE600;
-}
-
-.hero-cashea-img {
-  width: 100%;
-  height: auto;
-  display: block;
-  object-fit: contain;
-}
-
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
   .hero-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.25rem;
   }
 
   .hero-media-column {
-    flex-direction: row;
-    flex-wrap: wrap;
     justify-content: center;
+    margin: 0 auto;
+    max-width: 400px;
+  }
+
+  .hero-storefront-img {
+    height: 360px;
   }
 }
 
 .hero-title {
   font-family: var(--font-display);
-  font-size: var(--font-size-4xl);
+  font-size: clamp(2.35rem, 4vw, 3.65rem);
   font-weight: var(--fw-black);
   line-height: 1.08;
-  letter-spacing: -0.03em;
-  margin-top: var(--space-sm);
-  margin-bottom: var(--space-md);
+  letter-spacing: -0.025em;
+  margin: 0;
 }
 
 .hero-lead {
-  font-size: var(--font-size-md);
-  color: var(--text-muted-light);
-  line-height: var(--lh-relaxed);
-  margin-bottom: var(--space-xl);
-  max-width: 680px;
+  font-size: clamp(1rem, 1.2vw, 1.15rem);
+  color: #CBD5E1;
+  line-height: 1.65;
+  margin: 0;
+  max-width: 620px;
 }
 
 .hero-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: var(--space-md);
-  margin-top: var(--space-2xl);
-  padding-top: var(--space-xl);
-  border-top: 1px solid var(--border-glass);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+  width: 100%;
+  max-width: 680px;
+  margin-top: 0.85rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .hero-stat-card {
-  background: var(--obsidian-surface);
-  border: 1px solid var(--border-glass);
-  padding: var(--space-md);
-  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0.95rem 1.05rem;
+  border-radius: 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.25rem;
 }
 
 .hero-stat-num {
   font-family: var(--font-display);
-  font-size: var(--font-size-2xl);
-  font-weight: var(--fw-black);
+  font-size: clamp(1.2rem, 1.65vw, 1.5rem);
+  font-weight: 800;
   color: var(--neon-cyan);
-  line-height: 1;
+  line-height: 1.1;
+  display: block;
+  white-space: nowrap;
+}
+
+.hero-stat-num.hero-stat-white,
+.hero-stat-num.text-electric-blue {
+  color: #FFFFFF;
 }
 
 .hero-stat-label {
-  font-size: var(--font-size-xs);
-  color: var(--text-muted-light);
-  margin-top: var(--space-3xs);
+  font-size: 0.82rem;
+  color: #CBD5E1;
+  margin: 0;
+  display: block;
+}
+
+.hero-stat-cashea {
+  border-color: rgba(255, 230, 0, 0.32);
+  background: rgba(255, 230, 0, 0.08);
+}
+
+.hero-cashea-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.hero-cashea-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 0.65rem;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #FFE600;
+  display: block;
+}
+
+.hero-cashea-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.hero-cashea-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #FFE600;
+  line-height: 1.1;
+}
+
+@media (max-width: 640px) {
+  .hero-stats-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ==========================================================================
@@ -1231,8 +1286,8 @@ textarea {
 .tiktok-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5rem;
-  max-width: 80rem;
+  gap: 1.75rem;
+  max-width: 70rem;
   margin: 0 auto;
 }
 
@@ -1267,7 +1322,7 @@ textarea {
 .home-tiktok-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 9 / 16;
+  aspect-ratio: 9 / 15;
   background: #050507;
   overflow: hidden;
   cursor: pointer;
@@ -1410,7 +1465,8 @@ textarea {
 .home-tiktok-cta-wrap {
   display: flex;
   justify-content: center;
-  margin-top: 2rem;
+  margin-top: 2.25rem;
+  margin-bottom: 1.5rem;
 }
 
 .home-tiktok-more-btn {
@@ -1433,6 +1489,12 @@ textarea {
   transform: translateY(-2px);
 }
 
+.home-tiktok-more-btn .material-symbols-outlined {
+  font-size: 1.2rem;
+  color: #0A0A0A;
+  line-height: 1;
+}
+
 .home-tiktok-empty {
   grid-column: 1 / -1;
   display: flex;
@@ -1445,7 +1507,7 @@ textarea {
   text-align: center;
 }
 
-.home-tiktok-empty .material-symbols-outlined {
+.home-tiktok-empty > .material-symbols-outlined {
   font-size: 2.5rem;
   color: #FFFFFF;
 }
@@ -1758,21 +1820,46 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  background: var(--neon-cyan);
-  color: var(--neon-cyan-text);
+  background: #25D366;
+  color: #FFFFFF;
   padding: 0.85rem 1.4rem;
   border-radius: var(--radius-full);
   font-family: var(--font-display);
   font-weight: var(--fw-bold);
   font-size: var(--font-size-sm);
-  box-shadow: var(--shadow-glow-cyan);
+  box-shadow: 0 8px 24px rgba(37, 211, 102, 0.42);
   transition: var(--transition-smooth);
 }
 
 .floating-whatsapp-btn:hover {
-  background: var(--neon-cyan-hover);
-  box-shadow: var(--shadow-glow-cyan-hover);
+  background: #1EBE5D;
+  box-shadow: 0 12px 28px rgba(37, 211, 102, 0.55);
   transform: translateY(-3px) scale(1.03);
+}
+
+.badge-whatsapp-green {
+  background: rgba(37, 211, 102, 0.14);
+  color: #15803D;
+  border: 1px solid rgba(37, 211, 102, 0.45);
+}
+
+.badge-whatsapp-green .material-symbols-outlined {
+  color: #25D366;
+}
+
+.btn-whatsapp-green {
+  background: #25D366;
+  color: #FFFFFF;
+  border: 1px solid #25D366;
+  box-shadow: 0 8px 22px rgba(37, 211, 102, 0.36);
+}
+
+.btn-whatsapp-green:hover {
+  background: #1EBE5D;
+  border-color: #1EBE5D;
+  color: #FFFFFF;
+  box-shadow: 0 12px 26px rgba(37, 211, 102, 0.5);
+  transform: translateY(-2px);
 }
 
 /* ==========================================================================

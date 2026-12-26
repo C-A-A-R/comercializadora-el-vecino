@@ -11,7 +11,7 @@ const Footer = {
   getRootPrefix() {
     // 1. Detección precisa analizando el tag <script> que incluyó footer.js
     const script = document.querySelector('script[src*="components/footer/footer.js"]') ||
-                   document.querySelector('script[src*="footer.js"]');
+      document.querySelector('script[src*="footer.js"]');
     if (script && typeof script.getAttribute === 'function') {
       const srcAttr = script.getAttribute('src') || '';
       const idx = srcAttr.indexOf('components/footer/footer.js');
@@ -152,7 +152,49 @@ const Footer = {
       target.innerHTML = footerHtml;
     }
 
+    this.initFloatingDockObserver();
     this.bindPrivatePortalShortcut(rootPrefix);
+  },
+
+  /**
+   * Oculta suavemente el botón flotante de WhatsApp (#floatingDock) cuando el footer
+   * entra en pantalla y lo vuelve a mostrar al subir (aplica en todas las pestañas).
+   */
+  initFloatingDockObserver() {
+    if (this._dockObserver) {
+      this._dockObserver.disconnect();
+      this._dockObserver = null;
+    }
+
+    const footerEl = document.querySelector('#footer-mount .footer') || document.querySelector('footer.footer') || document.querySelector('footer');
+    if (!footerEl) return;
+
+    const setHidden = (hide) => {
+      const dock = document.getElementById('floatingDock');
+      if (dock) {
+        dock.classList.toggle('is-hidden', hide);
+      }
+    };
+
+    if ('IntersectionObserver' in window) {
+      this._dockObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => setHidden(entry.isIntersecting));
+        },
+        { root: null, threshold: 0.05 }
+      );
+      this._dockObserver.observe(footerEl);
+    } else {
+      if (this._dockScrollHandler) {
+        window.removeEventListener('scroll', this._dockScrollHandler);
+      }
+      this._dockScrollHandler = () => {
+        const rect = footerEl.getBoundingClientRect();
+        setHidden(rect.top < window.innerHeight && rect.bottom > 0);
+      };
+      window.addEventListener('scroll', this._dockScrollHandler, { passive: true });
+      this._dockScrollHandler();
+    }
   },
 
   /**

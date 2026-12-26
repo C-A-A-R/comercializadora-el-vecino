@@ -14,6 +14,9 @@ export const PromotionsHubView = {
   comboPage: 1,
   comboPageSize: 12,
   comboTotalItems: 0,
+  comboAllCount: 0,
+  comboActiveCount: 0,
+  comboPausedCount: 0,
   comboTotalPages: 1,
   comboSearchQuery: '',
   comboDebounceTimer: null,
@@ -42,6 +45,9 @@ export const PromotionsHubView = {
     this.allCombos = combosData.results || [];
     this.combos = [...this.allCombos];
     this.comboTotalItems = combosData.total_items ?? this.combos.length;
+    this.comboAllCount = combosData.all_count ?? this.comboTotalItems;
+    this.comboActiveCount = combosData.active_count ?? this.combos.filter(c => c.is_active).length;
+    this.comboPausedCount = combosData.paused_count ?? Math.max(0, this.comboAllCount - this.comboActiveCount);
     this.comboTotalPages = combosData.total_pages ?? 1;
     this.comboPage = combosData.current_page ?? page;
   },
@@ -66,6 +72,7 @@ export const PromotionsHubView = {
       this.activeMainTab = initialTab === 'promotions' ? 'promotions' : 'combos';
     }
     this.comboPage = 1;
+    this.comboTab = 'all';
     this.promoPage = 1;
     this.comboSearchQuery = '';
     this.promoSearchQuery = '';
@@ -86,8 +93,9 @@ export const PromotionsHubView = {
       this.promoTotalItems = 0;
     }
 
-    const totalCombos = this.comboTotalItems || this.allCombos.length;
-    const activeCombos = this.allCombos.filter(c => c.is_active).length;
+    const totalCombos = this.comboAllCount || this.comboTotalItems || this.allCombos.length;
+    const activeCombos = this.comboActiveCount;
+    const pausedCombos = this.comboPausedCount;
     const totalPromos = this.promoTotalItems || this.allPromotions.length;
     const activePromos = this.allPromotions.filter(p => p.is_active).length;
     const totalOffers = totalCombos + totalPromos;
@@ -186,11 +194,11 @@ export const PromotionsHubView = {
                   COMBOS ACTIVOS (${activeCombos})
                 </button>
                 <button data-combo-tab="paused" class="combo-subtab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-surface text-gray-600 hover:bg-gray-200 transition">
-                  PAUSADOS (${totalCombos - activeCombos})
+                  PAUSADOS (${pausedCombos})
                 </button>
               </div>
               <span id="hub-combos-count" class="text-xs font-bold text-gray-500">
-                Mostrando ${totalCombos} combos
+                Mostrando ${this.combos.length} de ${totalCombos} combos
               </span>
             </div>
 
@@ -732,6 +740,18 @@ export const PromotionsHubView = {
 
     if (countLabel) countLabel.textContent = `Mostrando ${this.combos.length} de ${this.comboTotalItems} combos`;
     if (tableBody) tableBody.innerHTML = this.renderCombosRows(this.combos);
+
+    const kpiActiveCombos = document.getElementById('kpi-hub-active-combos');
+    if (kpiActiveCombos) kpiActiveCombos.textContent = String(this.comboActiveCount);
+    const btnAll = document.querySelector('.combo-subtab[data-combo-tab="all"]');
+    const btnActive = document.querySelector('.combo-subtab[data-combo-tab="active"]');
+    const btnPaused = document.querySelector('.combo-subtab[data-combo-tab="paused"]');
+    if (btnAll) btnAll.textContent = `TODOS (${this.comboAllCount})`;
+    if (btnActive) btnActive.textContent = `COMBOS ACTIVOS (${this.comboActiveCount})`;
+    if (btnPaused) btnPaused.textContent = `PAUSADOS (${this.comboPausedCount})`;
+    const tabBtnCombosSpan = document.querySelector('#tab-btn-combos span:last-child');
+    if (tabBtnCombosSpan) tabBtnCombosSpan.textContent = `Paquetes & Combos (${this.comboAllCount})`;
+
     if (paginationContainer) {
       paginationContainer.innerHTML = Pagination.render({
         currentPage: this.comboPage,
@@ -882,7 +902,61 @@ export const PromotionsHubView = {
     this.bindCombosPagination();
     this.bindPromosPagination();
 
-    // 4. Toggle Estado Combo (Pausar / Activar)
+    // Manejo de Modales (debe re-enlazarse en cada render porque innerHTML reemplaza los <dialog>)
+    const modalRenew = document.getElementById('modal-renew-promo');
+    const btnCloseRenew = document.getElementById('btn-close-renew-modal');
+    const btnCancelRenew = document.getElementById('btn-cancel-renew');
+    const formRenew = document.getElementById('form-renew-promo');
+
+    btnCloseRenew?.addEventListener('click', () => modalRenew?.close());
+    btnCancelRenew?.addEventListener('click', () => modalRenew?.close());
+    modalRenew?.addEventListener('click', (e) => {
+      if (e.target === modalRenew) modalRenew.close();
+    });
+
+    const modalViewCombo = document.getElementById('modal-view-combo');
+    document.getElementById('btn-close-view-combo')?.addEventListener('click', () => modalViewCombo?.close());
+    document.getElementById('btn-cancel-view-combo')?.addEventListener('click', () => modalViewCombo?.close());
+    document.getElementById('btn-edit-from-view-combo')?.addEventListener('click', () => modalViewCombo?.close());
+    modalViewCombo?.addEventListener('click', (e) => {
+      if (e.target === modalViewCombo) modalViewCombo.close();
+    });
+
+    const modalViewPromo = document.getElementById('modal-view-promo');
+    document.getElementById('btn-close-view-promo')?.addEventListener('click', () => modalViewPromo?.close());
+    document.getElementById('btn-cancel-view-promo')?.addEventListener('click', () => modalViewPromo?.close());
+    document.getElementById('btn-edit-from-view-promo')?.addEventListener('click', () => modalViewPromo?.close());
+    modalViewPromo?.addEventListener('click', (e) => {
+      if (e.target === modalViewPromo) modalViewPromo.close();
+    });
+
+    document.querySelectorAll('.renew-days-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        this.selectedDaysToRenew = Number(e.currentTarget.dataset.days);
+        this.updateRenewModalState();
+      });
+    });
+
+    formRenew?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('renew-promo-id')?.value;
+      const customEnd = document.getElementById('renew-custom-end')?.value;
+
+      try {
+        await PromotionService.renewPromotion(id, this.selectedDaysToRenew, customEnd || null);
+        Toast.show('Promoción reactivada y puesta en vigencia', 'success');
+        modalRenew?.close();
+
+        const refreshed = await PromotionService.list();
+        this.allPromotions = refreshed.results || [];
+        this.filterPromos();
+      } catch (err) {
+        console.error(err);
+        Toast.show('Error al poner en vigencia la promoción', 'error');
+      }
+    });
+
+    // 4. Listeners delegados en document (se enlazan una sola vez)
     if (this.documentEventsBound) return;
     this.documentEventsBound = true;
 
@@ -1019,52 +1093,6 @@ export const PromotionsHubView = {
         }
       }
     });
-
-    // 8. Manejo del Modal de Renovación / Poner en Vigencia
-    const modalRenew = document.getElementById('modal-renew-promo');
-    const btnCloseRenew = document.getElementById('btn-close-renew-modal');
-    const btnCancelRenew = document.getElementById('btn-cancel-renew');
-    const formRenew = document.getElementById('form-renew-promo');
-
-    btnCloseRenew?.addEventListener('click', () => modalRenew?.close());
-    btnCancelRenew?.addEventListener('click', () => modalRenew?.close());
-
-    // Modal Ver Combo
-    const modalViewCombo = document.getElementById('modal-view-combo');
-    document.getElementById('btn-close-view-combo')?.addEventListener('click', () => modalViewCombo?.close());
-    document.getElementById('btn-cancel-view-combo')?.addEventListener('click', () => modalViewCombo?.close());
-
-    // Modal Ver Promoción
-    const modalViewPromo = document.getElementById('modal-view-promo');
-    document.getElementById('btn-close-view-promo')?.addEventListener('click', () => modalViewPromo?.close());
-    document.getElementById('btn-cancel-view-promo')?.addEventListener('click', () => modalViewPromo?.close());
-
-    document.querySelectorAll('.renew-days-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        this.selectedDaysToRenew = Number(e.currentTarget.dataset.days);
-        this.updateRenewModalState();
-      });
-    });
-
-    formRenew?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const id = document.getElementById('renew-promo-id')?.value;
-      const customEnd = document.getElementById('renew-custom-end')?.value;
-
-      try {
-        await PromotionService.renewPromotion(id, this.selectedDaysToRenew, customEnd || null);
-        Toast.show('Promoción reactivada y puesta en vigencia', 'success');
-        modalRenew?.close();
-
-        // Actualizar datos
-        const refreshed = await PromotionService.list();
-        this.allPromotions = refreshed.results || [];
-        this.filterPromos();
-      } catch (err) {
-        console.error(err);
-        Toast.show('Error al poner en vigencia la promoción', 'error');
-      }
-    });
   },
 
   updateRenewModalState() {
@@ -1091,7 +1119,7 @@ export const PromotionsHubView = {
     const sku = combo.sku || `CMB-${String(combo.id).padStart(2, '0')}`;
     const fixedPrice = Number(combo.fixed_price_usd || combo.price || 0);
     const imgUrl = combo.image_url || combo.image || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&q=80&w=600';
-    const items = (combo.items || []).slice(0, 6);
+    const items = combo.items || [];
 
     const nameEl = document.getElementById('view-combo-name');
     const skuEl = document.getElementById('view-combo-sku');

@@ -81,7 +81,7 @@ class DiscountedPromotions(BaseModel):
         return max(final_price.quantize(Decimal('0.01')), Decimal('0.00'))
 
     def save(self, *args, **kwargs):
-        if self.image:
+        if self.image and not getattr(self.image, '_committed', True):
             compress_and_save_image(self.image)
         super().save(*args, **kwargs)
 
@@ -191,7 +191,7 @@ class PromotionCombo(BaseModel):
         return Decimal('0.00')
 
     def save(self, *args, **kwargs):
-        if self.image:
+        if self.image and not getattr(self.image, '_committed', True):
             compress_and_save_image(self.image)
         super().save(*args, **kwargs)
 

@@ -55,93 +55,108 @@ function resolveCategoryImageUrl(cat) {
   return `./${trimmed}`;
 }
 
+const CATEGORIES_CACHE_KEY = "el_vecino_categories_cache_v1";
+
+function readCategoriesCache() {
+  try {
+    const raw = sessionStorage.getItem(CATEGORIES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeCategoriesCache(categories) {
+  try {
+    if (Array.isArray(categories)) {
+      sessionStorage.setItem(CATEGORIES_CACHE_KEY, JSON.stringify(categories));
+    }
+  } catch (e) {}
+}
+
+function renderCategoriesGrid(container, categories) {
+  if (!categories || categories.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: var(--space-3xl) var(--space-md);">
+        <span class="material-symbols-outlined empty-state-icon" style="font-size: 64px; color: var(--electric-blue); margin-bottom: var(--space-md);">category</span>
+        <h3 class="empty-state-title" style="font-size: var(--font-size-2xl); font-weight: 800; margin-bottom: var(--space-sm);">No hay categorías registradas</h3>
+        <p class="empty-state-text text-muted" style="max-width: 480px; margin: 0 auto var(--space-lg);">
+          Actualmente no se encontraron líneas en bodega central. Por favor vuelve a consultar más tarde.
+        </p>
+        <a href="./index.html" class="btn btn-primary">Volver al Inicio</a>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = categories.map((cat, idx) => {
+    const imgUrl = resolveCategoryImageUrl(cat);
+    const count = Number(cat.products_count ?? 0) || 0;
+    const targetUrl = `./client/modules/product/product.html?cat=${encodeURIComponent(cat.id)}`;
+    const loadingMode = idx < 6 ? "eager" : "lazy";
+
+    const placeholderHtml = `
+      <div class="category-card-placeholder" style="display: ${imgUrl ? 'none' : 'flex'};">
+        <span class="material-symbols-outlined">${cat.icon || 'inventory_2'}</span>
+        <span>Sin imagen</span>
+      </div>
+    `;
+
+    return `
+      <article class="category-card" data-category-id="${cat.id}">
+        <div class="category-card-img-wrap">
+          <span class="category-count-badge">${count} ${count === 1 ? 'modelo' : 'modelos'}</span>
+          ${imgUrl ? `
+            <img
+              class="category-card-img"
+              src="${imgUrl}"
+              alt="${cat.name}"
+              loading="${loadingMode}"
+              decoding="async"
+              onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';"
+            >
+          ` : ''}
+          ${placeholderHtml}
+        </div>
+        <div class="category-card-body">
+          <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
+            <h3 class="category-title">${cat.name}</h3>
+          </div>
+          <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1; line-height: 1.5;">
+            ${cat.description || 'Equipamiento mayorista certificado con garantía oficial directa y entrega en bodega.'}
+          </p>
+          <a href="${targetUrl}" class="btn btn-outline btn-full justify-between" aria-label="Ver fichas de ${cat.name}">
+            <span>Ver Productos Relacionados</span>
+            <span class="material-symbols-outlined">arrow_forward</span>
+          </a>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
 async function loadCategories() {
   const container = document.getElementById("categoryCardsGrid");
   if (!container) return;
 
-  renderLoadingSkeletons(container);
+  // 1. Pintar al instante desde caché de sesión si existe (evita el delay visual)
+  const cached = readCategoriesCache();
+  if (cached) {
+    renderCategoriesGrid(container, cached);
+  } else {
+    renderLoadingSkeletons(container);
+  }
 
   try {
-    const [categories, products] = await Promise.all([
-      window.ProductApi ? window.ProductApi.getCategories() : Promise.resolve([]),
-      window.ProductApi ? window.ProductApi.getProducts().catch(() => []) : Promise.resolve([])
-    ]);
-
-    if (!categories || categories.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: var(--space-3xl) var(--space-md);">
-          <span class="material-symbols-outlined empty-state-icon" style="font-size: 64px; color: var(--electric-blue); margin-bottom: var(--space-md);">category</span>
-          <h3 class="empty-state-title" style="font-size: var(--font-size-2xl); font-weight: 800; margin-bottom: var(--space-sm);">No hay categorías registradas</h3>
-          <p class="empty-state-text text-muted" style="max-width: 480px; margin: 0 auto var(--space-lg);">
-            Actualmente no se encontraron líneas en bodega central. Por favor vuelve a consultar más tarde.
-          </p>
-          <a href="./index.html" class="btn btn-primary">Volver al Inicio</a>
-        </div>
-      `;
-      return;
-    }
-
-    const countsMap = {};
-    if (Array.isArray(products)) {
-      products.forEach(p => {
-        let catId = null;
-        if (p.category) {
-          catId = typeof p.category === 'object' ? p.category.id : p.category;
-        } else if (Array.isArray(p.categories_detail) && p.categories_detail.length) {
-          catId = p.categories_detail[0].id;
-        }
-        if (catId) {
-          countsMap[String(catId)] = (countsMap[String(catId)] || 0) + 1;
-        }
-      });
-    }
-
-    container.innerHTML = categories.map((cat) => {
-      const imgUrl = resolveCategoryImageUrl(cat);
-      const count = countsMap[String(cat.id)] || 0;
-      const targetUrl = `./client/modules/product/product.html?cat=${encodeURIComponent(cat.id)}`;
-
-      const placeholderHtml = `
-        <div class="category-card-placeholder" style="display: ${imgUrl ? 'none' : 'flex'};">
-          <span class="material-symbols-outlined">${cat.icon || 'inventory_2'}</span>
-          <span>Sin imagen</span>
-        </div>
-      `;
-
-      return `
-        <article class="category-card" data-category-id="${cat.id}">
-          <div class="category-card-img-wrap">
-            <span class="category-count-badge">${count} ${count === 1 ? 'modelo' : 'modelos'}</span>
-            ${imgUrl ? `
-              <img
-                class="category-card-img"
-                src="${imgUrl}"
-                alt="${cat.name}"
-                loading="lazy"
-                decoding="async"
-                onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='flex';"
-              >
-            ` : ''}
-            ${placeholderHtml}
-          </div>
-          <div class="category-card-body">
-            <div class="flex items-center justify-between gap-xs" style="margin-bottom: var(--space-xs);">
-              <h3 class="category-title">${cat.name}</h3>
-            </div>
-            <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1; line-height: 1.5;">
-              ${cat.description || 'Equipamiento mayorista certificado con garantía oficial directa y entrega en bodega.'}
-            </p>
-            <a href="${targetUrl}" class="btn btn-outline btn-full justify-between" aria-label="Ver fichas de ${cat.name}">
-              <span>Ver Productos Relacionados</span>
-              <span class="material-symbols-outlined">arrow_forward</span>
-            </a>
-          </div>
-        </article>
-      `;
-    }).join("");
-
+    // 2. Consultar únicamente /categories/ (el backend ya incluye products_count exacto)
+    const categories = window.ProductApi ? await window.ProductApi.getCategories() : [];
+    writeCategoriesCache(categories);
+    renderCategoriesGrid(container, categories);
   } catch (error) {
     console.error('[categorias.js] Error al cargar categorías del backend:', error);
+    if (cached) return;
     container.innerHTML = `
       <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: var(--space-3xl) var(--space-md);">
         <span class="material-symbols-outlined empty-state-icon" style="font-size: 64px; color: #ef4444; margin-bottom: var(--space-md);">cloud_off</span>

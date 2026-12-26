@@ -35,9 +35,6 @@ function normalizePromotion(p) {
       price_usd: firstProd.original_price
         ? Number(firstProd.original_price)
         : (firstProd.product_price ? Number(firstProd.product_price) / 4200 : 0),
-      price_usd: firstProd.original_price
-        ? Number(firstProd.original_price)
-        : (firstProd.product_price ? Number(firstProd.product_price) / 4200 : 0),
       image: prodImage
     } : (p.product ? {
       id: p.product.id || p.product_id,
@@ -76,10 +73,10 @@ export const PromotionService = {
       });
     }
 
-    const totalItems = response?.total_items ?? response?.count ?? results.length;
+    const totalItems = filters.status ? results.length : (response?.total_items ?? response?.count ?? results.length);
     const pageSize = response?.page_size ?? filters.page_size ?? 12;
-    const totalPages = response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize));
-    const currentPage = response?.current_page ?? filters.page ?? 1;
+    const totalPages = filters.status ? 1 : (response?.total_pages ?? Math.max(1, Math.ceil(totalItems / pageSize)));
+    const currentPage = filters.status ? 1 : (response?.current_page ?? filters.page ?? 1);
 
     return {
       count: totalItems,
@@ -159,11 +156,32 @@ export const PromotionService = {
   },
 
   async toggleActive(id, isActive) {
-    if (!isActive) {
-      return await api.delete(`/promotions/discounted-promotions/${id}/`);
+    // No eliminar lógicamente al pausar: ajustar fechas de vigencia para conservar la promoción en la BD
+    const nowMs = Date.now();
+    let current = null;
+    try {
+      current = await api.get(`/promotions/discounted-promotions/${id}/`);
+    } catch (_) {
+      // Continuar con valores por defecto seguros
     }
-    const futureDate = new Date(Date.now() + 30 * 86400000).toISOString();
-    return await api.patch(`/promotions/discounted-promotions/${id}/`, { end_date: futureDate });
+
+    if (!isActive) {
+      const endPast = new Date(nowMs - 60 * 1000).toISOString();
+      const payload = { end_date: endPast };
+      const startMs = current?.start_date ? new Date(current.start_date).getTime() : NaN;
+      if (!Number.isFinite(startMs) || startMs > nowMs - 60 * 1000) {
+        payload.start_date = new Date(nowMs - 2 * 60 * 1000).toISOString();
+      }
+      return await api.patch(`/promotions/discounted-promotions/${id}/`, payload);
+    }
+
+    const futureDate = new Date(nowMs + 30 * 86400000).toISOString();
+    const payload = { end_date: futureDate };
+    const startMs = current?.start_date ? new Date(current.start_date).getTime() : NaN;
+    if (!Number.isFinite(startMs) || startMs > nowMs) {
+      payload.start_date = new Date(nowMs - 60 * 1000).toISOString();
+    }
+    return await api.patch(`/promotions/discounted-promotions/${id}/`, payload);
   },
 
   async renewPromotion(id, days = 30, customEndDate = null) {

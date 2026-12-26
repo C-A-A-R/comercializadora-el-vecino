@@ -85,12 +85,33 @@ class CategoryViewSet(BaseViewSet):
     """
     ViewSet para la gestión CRUD de Categorías.
     Soporta paginación, búsqueda por nombre/descripción y ordenamiento.
+    Optimizado con prefetch_related y annotate para evitar consultas N+1.
     """
     serializer_class = CategorySerializer
     permission_classes = [IsAdminOrReadOnly]
     search_fields = ['category_name', 'description']
     ordering_fields = ['id', 'category_name', 'created_at']
     ordering = ['category_name']
+
+    def get_queryset(self):
+        active_subs = SubCategory.objects.filter(is_deleted=False).order_by('sub_category_name')
+        return (
+            Category.objects.filter(is_deleted=False)
+            .prefetch_related(
+                Prefetch(
+                    'sub_categories',
+                    queryset=active_subs,
+                    to_attr='prefetched_active_sub_categories',
+                )
+            )
+            .annotate(
+                annotated_products_count=Count(
+                    'sub_categories__products',
+                    filter=Q(sub_categories__products__is_deleted=False),
+                    distinct=True,
+                )
+            )
+        )
 
 
 class SubCategoryViewSet(BaseViewSet):

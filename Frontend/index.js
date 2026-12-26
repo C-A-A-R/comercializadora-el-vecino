@@ -783,42 +783,69 @@ async function renderTikTokShowcase(preloadedVideos = null) {
 }
 
 // ==========================================================================
-// CONEXIÓN DIRECTA CON BACKEND DJANGO
+// CONEXIÓN DIRECTA CON BACKEND DJANGO (CARGA INDEPENDIENTE + CACHÉ CATEGORÍAS)
 // ==========================================================================
-async function loadBackendData() {
+const HOME_CATEGORIES_CACHE_KEY = "el_vecino_categories_cache_v1";
+
+function loadBackendData() {
+  // 1. Categorías instantáneas desde caché de sesión + actualización independiente
   try {
-    const [products, categories, combos] = await Promise.all([
-      window.ProductApi.getProducts().catch(err => {
-        console.warn("[index.js] Error al cargar productos:", err);
-        return [];
-      }),
-      window.ProductApi.getCategories().catch(err => {
-        console.warn("[index.js] Error al cargar categorías:", err);
-        return [];
-      }),
-      (window.ProductApi.getAllPromotions ? window.ProductApi.getAllPromotions() : window.ProductApi.getCombos()).catch(err => {
-        console.warn("[index.js] Error al cargar ofertas y promociones:", err);
-        return [];
-      })
-    ]);
+    const rawCats = sessionStorage.getItem(HOME_CATEGORIES_CACHE_KEY);
+    if (rawCats) {
+      const cachedCats = JSON.parse(rawCats);
+      if (Array.isArray(cachedCats) && cachedCats.length > 0) {
+        currentCategoriesList = cachedCats;
+        renderCategoriesInTrack(cachedCats);
+      }
+    }
+  } catch (e) {}
 
-    currentProductsList = products;
-    currentCategoriesList = categories;
-    backendCombosList = Array.isArray(combos) ? combos : [];
-    window.backendCombos = backendCombosList;
-    try {
-      sessionStorage.setItem("el_vecino_has_promotions", backendCombosList.length > 0 ? "true" : "false");
-    } catch (e) {}
-    window.dispatchEvent(new CustomEvent("promotions:updated"));
+  window.ProductApi.getCategories()
+    .then(categories => {
+      if (Array.isArray(categories)) {
+        currentCategoriesList = categories;
+        try {
+          sessionStorage.setItem(HOME_CATEGORIES_CACHE_KEY, JSON.stringify(categories));
+        } catch (e) {}
+        renderCategoriesInTrack(categories);
+      }
+    })
+    .catch(err => {
+      console.warn("[index.js] Error al cargar categorías:", err);
+    });
 
-    renderCombos();
-    renderCategoriesInTrack(categories);
-    renderProductsGrid();
-  } catch (err) {
-    console.error("[index.js] Error en la conexión inicial al backend:", err);
-    backendCombosList = [];
-    renderCombos();
-  }
+  // 2. Productos (independiente)
+  window.ProductApi.getProducts()
+    .then(products => {
+      currentProductsList = products;
+      renderProductsGrid();
+    })
+    .catch(err => {
+      console.warn("[index.js] Error al cargar productos:", err);
+      currentProductsList = [];
+      renderProductsGrid();
+    });
+
+  // 3. Combos / Promociones (independiente)
+  const combosPromise = window.ProductApi.getAllPromotions
+    ? window.ProductApi.getAllPromotions()
+    : window.ProductApi.getCombos();
+
+  combosPromise
+    .then(combos => {
+      backendCombosList = Array.isArray(combos) ? combos : [];
+      window.backendCombos = backendCombosList;
+      try {
+        sessionStorage.setItem("el_vecino_has_promotions", backendCombosList.length > 0 ? "true" : "false");
+      } catch (e) {}
+      window.dispatchEvent(new CustomEvent("promotions:updated"));
+      renderCombos();
+    })
+    .catch(err => {
+      console.warn("[index.js] Error al cargar ofertas y promociones:", err);
+      backendCombosList = [];
+      renderCombos();
+    });
 }
 
 // ==========================================================================

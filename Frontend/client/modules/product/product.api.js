@@ -252,7 +252,9 @@ const ProductApi = {
     try {
       const response = await this._get('/promotions/combos/');
       const rawCombos = window.Api?.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
-      return rawCombos.map(pr => window.Api?.normalizePromotion ? window.Api.normalizePromotion(pr) : pr);
+      return rawCombos
+        .filter(pr => pr && pr.is_active !== false)
+        .map(pr => window.Api?.normalizePromotion ? window.Api.normalizePromotion(pr) : pr);
     } catch (error) {
       console.error('[ProductApi] Error al obtener combos del backend:', error);
       throw error;
@@ -266,7 +268,9 @@ const ProductApi = {
     try {
       const response = await this._get('/promotions/discounted-promotions/');
       const raw = window.Api?.extractResults ? window.Api.extractResults(response) : (response?.results || response?.data || response || []);
-      return raw.map(pr => window.Api?.normalizePromotion ? window.Api.normalizePromotion(pr) : pr);
+      return raw
+        .filter(pr => pr && pr.is_active !== false)
+        .map(pr => window.Api?.normalizePromotion ? window.Api.normalizePromotion(pr) : pr);
     } catch (error) {
       console.warn('[ProductApi] Error al obtener promociones con descuento:', error.message);
       return [];

@@ -446,97 +446,7 @@ export const ComboListView = {
       });
     });
 
-    // 3. Switch de Estado Activo/Pausado rápido
-    let isProcessingToggle = false; // Flag para evitar múltiples ejecuciones
-
-    document.addEventListener('change', async (e) => {
-      const toggle = e.target.closest('[data-action="toggle-status"]');
-      
-      if (toggle && !isProcessingToggle) {
-        isProcessingToggle = true; // Bloquear ejecuciones adicionales
-        
-        const id = toggle.dataset.id;
-        const newStatus = toggle.checked;
-        
-        try {
-          await ComboService.toggleActive(id, newStatus);
-          Toast.show(`Combo ${newStatus ? 'activado' : 'pausado'} con éxito`, 'success');
-          
-          // Actualizar en memoria local
-          const c = this.allCombos.find(item => item.id == id);
-          if (c) c.is_active = newStatus;
-          
-          // Actualizar KPIs
-          const activeCount = this.allCombos.filter(item => item.is_active).length;
-          const pausedCount = this.allCombos.filter(item => !item.is_active).length;
-          const kpiActive = document.getElementById('kpi-active-combos');
-          const kpiPaused = document.getElementById('kpi-paused-combos');
-          if (kpiActive) kpiActive.textContent = activeCount;
-          if (kpiPaused) kpiPaused.textContent = pausedCount;
-          
-          this.filterCombos();
-        } catch (err) {
-          console.error(err);
-          toggle.checked = !newStatus;
-          Toast.show('Error al cambiar estado del combo', 'error');
-        } finally {
-          // Liberar el bloqueo después de 500ms
-          setTimeout(() => {
-            isProcessingToggle = false;
-          }, 500);
-        }
-      }
-    });
-
-    // 4. Acciones de Tabla (Seleccionar para WhatsApp y Eliminar)
-    if (this.documentEventsBound) return;
-    this.documentEventsBound = true;
-
-    document.addEventListener('click', async (e) => {
-      const btnSelectWa = e.target.closest('[data-action="select-whatsapp"]');
-      if (btnSelectWa) {
-        const id = btnSelectWa.dataset.id;
-        const selected = this.allCombos.find(c => c.id == id);
-        if (selected) {
-          this.selectedComboForWhatsapp = selected;
-          const selectDropdown = document.getElementById('whatsapp-combo-select');
-          if (selectDropdown) selectDropdown.value = id;
-          this.updateWhatsappSection();
-          document.getElementById('whatsapp-template-input')?.scrollIntoView({ behavior: 'smooth' });
-          Toast.show(`Configurando mensaje para: ${selected.name}`, 'info');
-        }
-        return;
-      }
-
-      const btnDelete = e.target.closest('[data-action="delete"]');
-      if (btnDelete) {
-        if (this.processingDelete) return;
-        this.processingDelete = true;
-        const id = btnDelete.dataset.id;
-        const confirmed = await ConfirmDialog.show({
-          title: 'Eliminar Combo',
-          message: '¿Está seguro de eliminar este paquete promocional? Esta acción no se puede deshacer.',
-          confirmText: 'Eliminar',
-          cancelText: 'Cancelar',
-          type: 'danger'
-        });
-
-        if (confirmed) {
-          try {
-            await ComboService.delete(id);
-            Toast.show('Combo eliminado con éxito', 'success');
-            this.allCombos = this.allCombos.filter(c => c.id != id);
-            this.filterCombos();
-          } catch (err) {
-            console.error(err);
-            Toast.show('Error al eliminar combo', 'error');
-          }
-        }
-        this.processingDelete = false;
-      }
-    });
-
-    // 5. Selector de combo en sección WhatsApp
+    // 5. Selector de combo en sección WhatsApp (se re-enlaza en cada render)
     const waSelect = document.getElementById('whatsapp-combo-select');
     waSelect?.addEventListener('change', (e) => {
       const id = e.target.value;
@@ -588,6 +498,91 @@ export const ComboListView = {
       const encoded = encodeURIComponent(previewText);
       const url = `https://api.whatsapp.com/send?text=${encoded}`;
       window.open(url, '_blank');
+    });
+
+    // 3 y 4. Listeners delegados globales (se enlazan una sola vez)
+    if (this.documentEventsBound) return;
+    this.documentEventsBound = true;
+
+    let isProcessingToggle = false; // Flag para evitar múltiples ejecuciones
+
+    document.addEventListener('change', async (e) => {
+      const toggle = e.target.closest('[data-action="toggle-status"]');
+      
+      if (toggle && !isProcessingToggle) {
+        isProcessingToggle = true;
+        const id = toggle.dataset.id;
+        const newStatus = toggle.checked;
+        
+        try {
+          await ComboService.toggleActive(id, newStatus);
+          Toast.show(`Combo ${newStatus ? 'activado' : 'pausado'} con éxito`, 'success');
+          
+          const c = this.allCombos.find(item => item.id == id);
+          if (c) c.is_active = newStatus;
+          
+          const activeCount = this.allCombos.filter(item => item.is_active).length;
+          const pausedCount = this.allCombos.filter(item => !item.is_active).length;
+          const kpiActive = document.getElementById('kpi-active-combos');
+          const kpiPaused = document.getElementById('kpi-paused-combos');
+          if (kpiActive) kpiActive.textContent = activeCount;
+          if (kpiPaused) kpiPaused.textContent = pausedCount;
+          
+          this.filterCombos();
+        } catch (err) {
+          console.error(err);
+          toggle.checked = !newStatus;
+          Toast.show('Error al cambiar estado del combo', 'error');
+        } finally {
+          setTimeout(() => {
+            isProcessingToggle = false;
+          }, 500);
+        }
+      }
+    });
+
+    document.addEventListener('click', async (e) => {
+      const btnSelectWa = e.target.closest('[data-action="select-whatsapp"]');
+      if (btnSelectWa) {
+        const id = btnSelectWa.dataset.id;
+        const selected = this.allCombos.find(c => c.id == id);
+        if (selected) {
+          this.selectedComboForWhatsapp = selected;
+          const selectDropdown = document.getElementById('whatsapp-combo-select');
+          if (selectDropdown) selectDropdown.value = id;
+          this.updateWhatsappSection();
+          document.getElementById('whatsapp-template-input')?.scrollIntoView({ behavior: 'smooth' });
+          Toast.show(`Configurando mensaje para: ${selected.name}`, 'info');
+        }
+        return;
+      }
+
+      const btnDelete = e.target.closest('[data-action="delete"]');
+      if (btnDelete) {
+        if (this.processingDelete) return;
+        this.processingDelete = true;
+        const id = btnDelete.dataset.id;
+        const confirmed = await ConfirmDialog.show({
+          title: 'Eliminar Combo',
+          message: '¿Está seguro de eliminar este paquete promocional? Esta acción no se puede deshacer.',
+          confirmText: 'Eliminar',
+          cancelText: 'Cancelar',
+          type: 'danger'
+        });
+
+        if (confirmed) {
+          try {
+            await ComboService.delete(id);
+            Toast.show('Combo eliminado con éxito', 'success');
+            this.allCombos = this.allCombos.filter(c => c.id != id);
+            this.filterCombos();
+          } catch (err) {
+            console.error(err);
+            Toast.show('Error al eliminar combo', 'error');
+          }
+        }
+        this.processingDelete = false;
+      }
     });
   },
 

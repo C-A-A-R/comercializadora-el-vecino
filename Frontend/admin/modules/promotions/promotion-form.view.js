@@ -21,6 +21,9 @@ export const PromotionFormView = {
 
   async render(promoId = null) {
     const isEdit = Boolean(promoId);
+    this.imageFile = null;
+    this.selectedProduct = null;
+    this.previewImageUrl = '';
     let promo = {
       name: '',
       product_id: '',
@@ -37,14 +40,19 @@ export const PromotionFormView = {
       try {
         const data = await PromotionService.getById(promoId);
         if (data) {
+          const toLocalInput = (val, fallback) => {
+            if (!val) return fallback;
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? fallback : d.toISOString().slice(0, 16);
+          };
           promo = {
             ...promo,
             ...data,
             product_id: data.product?.id || data.product_id || '',
             discount_type: data.discount_type || data.discounted_type || 'percentage',
             discount_value: data.discount_value !== undefined ? data.discount_value : (data.discounted_value || 10),
-            start_date: data.start_date ? new Date(data.start_date).toISOString().slice(0, 16) : promo.start_date,
-            end_date: data.end_date ? new Date(data.end_date).toISOString().slice(0, 16) : promo.end_date
+            start_date: toLocalInput(data.start_date, promo.start_date),
+            end_date: toLocalInput(data.end_date, promo.end_date)
           };
           this.previewImageUrl = data.image || data.image_url || '';
         }
@@ -52,8 +60,6 @@ export const PromotionFormView = {
         console.error('[PromotionFormView] Error al cargar promoción para edición:', err);
         Toast.show('Error al cargar datos de la promoción', 'error');
       }
-    } else {
-      this.previewImageUrl = '';
     }
 
     this.currentPromo = promo;
@@ -79,7 +85,7 @@ export const PromotionFormView = {
           </a>
         </div>
 
-        <form id="promo-form" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-border space-y-6">
+        <form id="promo-form" novalidate class="bg-white p-6 rounded-2xl shadow-sm border border-slate-border space-y-6">
           <input type="hidden" id="promo-id" value="${promoId || ''}">
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -92,7 +98,7 @@ export const PromotionFormView = {
                 required 
                 class="w-full px-3.5 py-2.5 border border-slate-border rounded-xl text-sm focus:ring-2 focus:ring-electric-blue outline-none" 
                 placeholder="Ej: Semana de Descuentos en Línea Blanca o Especial Smart TVs" 
-                value="${promo.name || ''}"
+                value="${String(promo.name || '').replace(/"/g, '&quot;')}"
               />
             </div>
 
@@ -213,38 +219,57 @@ export const PromotionFormView = {
     const productSelect = document.getElementById('promo-product-id');
     const form = document.getElementById('promo-form');
 
-    // Cargar productos
-    try {
-      const data = await ProductService.list();
-      this.products = data.results || [];
-      const options = document.getElementById('promo-product-options');
-      if (options) {
-        options.innerHTML = this.products.map(p => {
-          const price = Number(p.price_usd || (p.price ? p.price / 4200 : 0)).toFixed(2);
-          return `<option value="${p.id}|${p.name || p.product_name || ''} | ${p.sku || p.barcode || 'Sin SKU'} - $${price} USD"></option>`;
-        }).join('');
-      }
+    const normalizeSearch = (str) =>
+      String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
 
-      if (productSelect && this.currentPromo?.product_id) {
-        const selected = this.products.find(p => String(p.id) === String(this.currentPromo.product_id));
-        this.selectedProduct = selected || null;
-        if (selected) {
-          const price = Number(selected.price_usd || (selected.price ? selected.price / 4200 : 0)).toFixed(2);
-          productSelect.value = `${selected.id}|${selected.name || selected.product_name || ''} | ${selected.sku || selected.barcode || 'Sin SKU'} - $${price} USD`;
-        }
+    const formatOptionLabel = (p) => {
+      const price = Number(p.price_usd || (p.price ? p.price / 4200 : 0)).toFixed(2);
+      return `${p.id}|${p.name || p.product_name || ''}${p.brand ? ` (${p.brand})` : ''} | ${p.sku || p.barcode || 'Sin SKU'} - $${price} USD`;
+    };
+
+    // Precargar producto si ya existe en currentPromo
+    if (this.currentPromo?.product_id && this.currentPromo?.product) {
+      this.selectedProduct = this.currentPromo.product;
+      if (productSelect && !productSelect.value) {
+        productSelect.value = formatOptionLabel(this.currentPromo.product);
       }
-    } catch (err) {
-      console.warn('Error al cargar productos para promoción:', err);
     }
 
     const resolveProduct = (rawValue) => {
       const value = (rawValue || '').trim();
-      const idFromValue = value.match(/^([^|]+)/)?.[1];
-      return this.products.find(p =>
-        String(p.id) === String(idFromValue) ||
-        (p.name || p.product_name || '').toLowerCase() === value.toLowerCase() ||
-        (p.sku || p.barcode || '').toLowerCase() === value.toLowerCase()
-      ) || null;
+      if (!value) return null;
+      const norm = normalizeSearch(value);
+
+      // 1. Coincidencia exacta por ID desde el formato "ID|..."
+      const idFromValue = value.includes('|') ? value.split('|')[0].trim() : null;
+      if (idFromValue) {
+        const byId = this.products.find(p => String(p.id) === String(idFromValue));
+        if (byId) return byId;
+        if (this.selectedProduct && String(this.selectedProduct.id) === String(idFromValue)) {
+          return this.selectedProduct;
+        }
+      }
+
+      // 2. Coincidencia exacta por nombre, SKU, código de barras o etiqueta completa
+      const exact = this.products.find(p =>
+        normalizeSearch(p.name || p.product_name) === norm ||
+        normalizeSearch(p.sku) === norm ||
+        normalizeSearch(p.barcode) === norm ||
+        normalizeSearch(formatOptionLabel(p)) === norm
+      );
+      if (exact) return exact;
+
+      // 3. Coincidencia parcial insensible a acentos
+      return this.products.find(p => {
+        const haystack = normalizeSearch(
+          `${p.name || p.product_name || ''} ${p.brand || ''} ${p.sku || ''} ${p.barcode || ''} ${p.subcategory || ''}`
+        );
+        return haystack.includes(norm);
+      }) || null;
     };
 
     const updateCalculations = () => {
@@ -285,6 +310,7 @@ export const PromotionFormView = {
     };
 
     productSelect?.addEventListener('change', updateCalculations);
+    productSelect?.addEventListener('input', updateCalculations);
 
     // Tipo de descuento (actualizar sufijo y cálculos)
     const discountTypeSelect = document.getElementById('promo-discount-type');
@@ -335,31 +361,60 @@ export const PromotionFormView = {
 
     btnRemoveImg?.addEventListener('click', () => {
       this.previewImageUrl = '';
+      this.imageFile = null;
       if (imageInput) imageInput.value = '';
       btnRemoveImg.classList.add('hidden');
       updateCalculations();
     });
 
-    // Submit del formulario
+    // Submit del formulario (enlazado ANTES de listAll para nunca quedar bloqueado)
     form?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const id = document.getElementById('promo-id').value;
-      const rawProductValue = (productSelect.value || '').trim();
+      const id = document.getElementById('promo-id')?.value;
+      const rawProductValue = (productSelect?.value || '').trim();
       const prod = resolveProduct(rawProductValue);
       const prodId = prod?.id;
-      const name = document.getElementById('promo-name').value.trim();
-      const discVal = parseFloat(document.getElementById('promo-discount-value').value);
+      const name = (document.getElementById('promo-name')?.value || '').trim();
+      const discType = document.getElementById('promo-discount-type')?.value || 'percentage';
+      const discVal = parseFloat(document.getElementById('promo-discount-value')?.value);
+      const startVal = document.getElementById('promo-start')?.value || '';
+      const endVal = document.getElementById('promo-end')?.value || '';
+
+      if (!name) {
+        Toast.show('Debe indicar un nombre para la promoción', 'warning');
+        return;
+      }
 
       if (!prodId) {
-        Toast.show('Seleccione un producto para la promoción', 'error');
+        Toast.show('Seleccione un producto válido para la promoción', 'error');
         return;
       }
 
       if (isNaN(discVal) || discVal <= 0) {
-        Toast.show('Indique un valor de descuento válido', 'error');
+        Toast.show('Indique un valor de descuento válido mayor a 0', 'error');
         return;
       }
 
+      if (discType === 'percentage' && discVal > 100) {
+        Toast.show('El porcentaje de descuento no puede ser mayor a 100%', 'error');
+        return;
+      }
+
+      if (!startVal || !endVal) {
+        Toast.show('Debe indicar fecha de inicio y vencimiento de la promoción', 'warning');
+        return;
+      }
+
+      const startDateObj = new Date(startVal);
+      const endDateObj = new Date(endVal);
+      if (Number.isNaN(startDateObj.getTime()) || Number.isNaN(endDateObj.getTime())) {
+        Toast.show('Las fechas de la promoción no son válidas', 'error');
+        return;
+      }
+      if (endDateObj < startDateObj) {
+        Toast.show('La fecha de fin debe ser posterior a la fecha de inicio', 'error');
+        return;
+      }
 
       const payload = {
         name,
@@ -369,14 +424,14 @@ export const PromotionFormView = {
           name: prod ? prod.name : 'Producto',
           image: prod ? (prod.images?.[0]?.image || prod.product_image) : null
         },
-        discount_type: document.getElementById('promo-discount-type').value,
-        discounted_type: document.getElementById('promo-discount-type').value,
+        discount_type: discType,
+        discounted_type: discType,
         discount_value: discVal,
         discounted_value: discVal,
-        description: document.getElementById('promo-description').value.trim(),
-        start_date: document.getElementById('promo-start').value,
-        end_date: document.getElementById('promo-end').value,
-        is_active: document.getElementById('promo-active').checked
+        description: (document.getElementById('promo-description')?.value || '').trim(),
+        start_date: startDateObj.toISOString(),
+        end_date: endDateObj.toISOString(),
+        is_active: Boolean(document.getElementById('promo-active')?.checked)
       };
 
       if (this.imageFile) {
@@ -399,13 +454,45 @@ export const PromotionFormView = {
         }
         window.location.hash = '#/promotions';
       } catch (err) {
-        console.error(err);
-        Toast.show('Error al guardar promoción: ' + (err.message || 'Error del servidor'), 'error');
+        console.error('[PromotionFormView] Error al guardar promoción:', err);
+        let msg = err?.message || 'Error del servidor';
+        if (err?.data && typeof err.data === 'object') {
+          const fieldMsgs = Object.entries(err.data)
+            .filter(([k]) => !['detail', 'message', 'error'].includes(k))
+            .map(([, v]) => (Array.isArray(v) ? v.join(' ') : String(v)))
+            .filter(Boolean);
+          if (fieldMsgs.length) msg = fieldMsgs.join(' | ');
+        }
+        Toast.show('Error al guardar promoción: ' + msg, 'error');
+      } finally {
         if (saveBtn) {
           saveBtn.disabled = false;
           saveBtn.innerText = id ? 'Actualizar Promoción' : 'Guardar Promoción';
         }
       }
     });
+
+    // Cargar TODOS los productos en segundo plano (recorriendo todas las páginas)
+    try {
+      const data = await ProductService.listAll();
+      this.products = data.results || [];
+      const options = document.getElementById('promo-product-options');
+      if (options) {
+        options.innerHTML = this.products.map(p =>
+          `<option value="${formatOptionLabel(p).replace(/"/g, '&quot;')}"></option>`
+        ).join('');
+      }
+
+      if (productSelect && this.currentPromo?.product_id) {
+        const selected = this.products.find(p => String(p.id) === String(this.currentPromo.product_id));
+        if (selected) {
+          this.selectedProduct = selected;
+          productSelect.value = formatOptionLabel(selected);
+          updateCalculations();
+        }
+      }
+    } catch (err) {
+      console.warn('Error al cargar productos para promoción:', err);
+    }
   }
 };

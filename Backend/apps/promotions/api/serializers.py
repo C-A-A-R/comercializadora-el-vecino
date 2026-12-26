@@ -84,11 +84,17 @@ class DiscountedPromotionsSerializer(serializers.ModelSerializer):
             raw_products = [self.initial_data.get('product_id')]
 
         if raw_products is not None and isinstance(raw_products, list):
-            PromotionProduct.objects.filter(discounted_promotions=promo).delete()
+            kept_ids = []
             for prod_id in raw_products:
                 pid = prod_id.get('id') if isinstance(prod_id, dict) else prod_id
                 if pid:
-                    PromotionProduct.objects.get_or_create(discounted_promotions=promo, product_id=pid)
+                    PromotionProduct.all_objects.update_or_create(
+                        discounted_promotions=promo,
+                        product_id=pid,
+                        defaults={'is_deleted': False, 'deleted_at': None},
+                    )
+                    kept_ids.append(pid)
+            PromotionProduct.objects.filter(discounted_promotions=promo).exclude(product_id__in=kept_ids).delete()
         return promo
 
 
@@ -194,14 +200,20 @@ class PromotionComboSerializer(serializers.ModelSerializer):
                 for item in instance.combo_products.all()
             ]
         if raw_items is not None and isinstance(raw_items, list):
-            ProductCombo.objects.filter(combo=combo).delete()
+            kept_ids = []
             for item in raw_items:
                 pid = item.get('product_id') or item.get('product')
                 if isinstance(pid, dict):
                     pid = pid.get('id')
-                qty = int(item.get('quantity', 1))
+                qty = max(1, int(item.get('quantity', 1)))
                 if pid:
-                    ProductCombo.objects.get_or_create(combo=combo, product_id=pid, defaults={'quantity': qty})
+                    ProductCombo.all_objects.update_or_create(
+                        combo=combo,
+                        product_id=pid,
+                        defaults={'quantity': qty, 'is_deleted': False, 'deleted_at': None},
+                    )
+                    kept_ids.append(pid)
+            ProductCombo.objects.filter(combo=combo).exclude(product_id__in=kept_ids).delete()
         return combo
 
 

@@ -13,8 +13,8 @@
   background: #0A0A0A !important;
   color: #FFFFFF !important;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  padding: 1.5rem 0 1.25rem 0 !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  padding: 2rem 0 1.5rem 0 !important;
+  border-top: none !important;
   margin: auto 0 0 0 !important;
   width: 100%;
   max-width: 100%;
@@ -38,8 +38,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 0.75rem;
+  border-bottom: none;
 }
 
 .footer-brand {
@@ -201,4 +201,16 @@
     align-items: flex-start;
     gap: 0.65rem;
   }
+}
+
+/* Ocultar suavemente el botón flotante de WhatsApp cuando el footer está visible (todas las pestañas) */
+.floating-dock {
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease !important;
+}
+
+.floating-dock.is-hidden {
+  opacity: 0 !important;
+  transform: translateY(18px) scale(0.95) !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
 }
