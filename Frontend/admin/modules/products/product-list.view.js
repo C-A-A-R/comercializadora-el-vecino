@@ -124,7 +124,7 @@ export const ProductListView = {
         key: 'name', 
         label: 'Producto',
         render: (val, row) => {
-          const imgUrl = (row.images && row.images[0]?.image) || row.product_image || 'https://via.placeholder.com/40';
+          const imgUrl = (row.images && row.images[0]?.image) || row.product_image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23F1F5F9'/%3E%3Ctext x='50%25' y='54%25' text-anchor='middle' fill='%2394A3B8' font-size='11' font-family='sans-serif'%3ESin img%3C/text%3E%3C/svg%3E";
           const productName = val || row.product_name || 'Producto';
           const hasComplaints = Boolean(row.has_complaints || (row.negative_reviews_count > 0));
 
@@ -375,7 +375,7 @@ export const ProductListView = {
     const modalBody = document.getElementById('product-detail-modal-body');
     if (!modal || !modalBody || !prod) return;
 
-    const imgUrl = (prod.images && prod.images[0]?.image) || prod.product_image || 'https://via.placeholder.com/200';
+    const imgUrl = (prod.images && prod.images[0]?.image) || prod.product_image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23F1F5F9'/%3E%3Ctext x='50%25' y='52%25' text-anchor='middle' fill='%2394A3B8' font-size='16' font-family='sans-serif'%3ESin imagen%3C/text%3E%3C/svg%3E";
     const catName = prod.category?.name || prod.category_name || '-';
     const subcat = prod.subcategory || 'General';
     const priceUsd = prod.price_usd ? `$${Number(prod.price_usd).toFixed(2)} USD` : 'A consultar';

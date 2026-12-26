@@ -10,6 +10,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from apps.base.api import BaseViewSet
 from apps.base.pagination import StandardResultsSetPagination
 from apps.user.api.permisos import (
+    IsAdmin,
     IsAdminOrReadOnly,
     IsAdminOrReadOnlyWithPublicCreate,
 )
@@ -594,6 +595,36 @@ class ProductViewSet(BaseViewSet):
             'brands': brands_data,
         }, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['get'], url_path='lookup', permission_classes=[IsAdmin])
+    def lookup(self, request, *args, **kwargs):
+        """
+        Endpoint ligero para selectores del Panel Admin (Combos y Promociones).
+        Retorna todos los productos activos en una sola consulta SQL sin N+1 (<200ms).
+        """
+        from django.conf import settings
+
+        media_url = getattr(settings, 'MEDIA_URL', '/media/')
+        rows = (
+            Product.objects.filter(is_deleted=False)
+            .order_by('product_name', 'id')
+            .values('id', 'product_name', 'brand', 'price', 'product_image')
+        )
+        results = []
+        for row in rows:
+            img_path = row.get('product_image') or ''
+            if img_path and not img_path.startswith(('http://', 'https://', '/')):
+                img_url = f"{media_url.rstrip('/')}/{img_path.lstrip('/')}"
+            else:
+                img_url = img_path
+            results.append({
+                'id': row['id'],
+                'product_name': row['product_name'],
+                'brand': row['brand'] or '',
+                'price': float(row['price'] or 0),
+                'product_image': img_url,
+            })
+        return Response({'count': len(results), 'results': results}, status=status.HTTP_200_OK)
+
     @action(detail=False, methods=['get'], url_path='featured')
     def featured(self, request, *args, **kwargs):
         """Endpoint dentro del ViewSet para listar solo productos destacados."""
@@ -819,8 +850,10 @@ class ProductReviewViewSet(BaseProductRelatedViewSet):
 class ProductViewLogViewSet(BaseProductRelatedViewSet):
     """
     ViewSet de solo lectura para registros de vistas de productos (/api/product-view-logs/).
+    Restringido a administradores para proteger las direcciones IP de los visitantes.
     """
 
+    permission_classes = [IsAdmin]
     serializer_class = ProductViewLogSerializer
     http_method_names = ['get', 'head', 'options']
     filterset_fields = ['product', 'ip_address']

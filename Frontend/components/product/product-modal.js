@@ -61,11 +61,12 @@ const ProductModal = {
       detailUrl = `./client/modules/product/detail.html?id=${product.id}`;
     }
 
+    const hasPrice = Number(product.price) > 0;
     const formatFn = typeof window.CONFIG?.formatCurrency === 'function'
       ? (val) => window.CONFIG.formatCurrency(val)
       : (val) => `$ ${Number(val || 0).toLocaleString('es-CO')}`;
-    const formattedPrice = formatFn(product.price);
-    const formattedOldPrice = product.originalPrice ? formatFn(product.originalPrice) : null;
+    const formattedPrice = hasPrice ? formatFn(product.price) : '';
+    const formattedOldPrice = (hasPrice && Number(product.originalPrice) > 0) ? formatFn(product.originalPrice) : null;
     const waUrl = window.OrderService?.buildDirectProductQuoteUrl(product) || '#';
 
     const specsHtml = (product.specs || []).map(spec => {
@@ -128,22 +129,29 @@ const ProductModal = {
           </div>
 
           <div>
-            <div class="product-card-pricing mb-4">
-              <span class="font-headline-lg text-headline-lg font-bold text-deep-obsidian">${formattedPrice}</span>
-              ${formattedOldPrice ? `<span class="product-card-old-price text-base">${formattedOldPrice}</span>` : ''}
+            <div class="product-modal-pricing">
+              ${hasPrice ? `
+                <span class="product-modal-price-main">${formattedPrice}</span>
+                ${formattedOldPrice ? `<span class="product-card-old-price text-base">${formattedOldPrice}</span>` : ''}
+              ` : `
+                <span class="product-modal-price-consult">
+                  <span class="material-symbols-outlined">sell</span>
+                  <span>Precio mayorista a consultar por WhatsApp</span>
+                </span>
+              `}
             </div>
 
-            <div class="flex flex-col sm:flex-row gap-3">
-              <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote flex-1 h-12 text-sm justify-center" onclick="ProductCard.trackQuote('${product.id}')">
-                <span class="material-symbols-outlined text-[20px]">chat</span>
+            <div class="product-modal-actions">
+              <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote product-modal-btn-wa" onclick="ProductCard.trackQuote('${product.id}')">
+                <span class="material-symbols-outlined">chat</span>
                 <span>Cotizar WhatsApp</span>
               </a>
               <button
-                class="h-12 px-5 rounded-xl bg-electric-blue text-white font-bold text-sm flex items-center justify-center gap-2 transition-all hover:bg-primary"
+                class="btn-product-modal-cart"
                 type="button"
                 onclick="ProductModal.addToCart('${product.id}')"
               >
-                <span class="material-symbols-outlined text-[20px]">add_shopping_cart</span>
+                <span class="material-symbols-outlined">add_shopping_cart</span>
                 <span>Añadir a Cotización</span>
               </button>
             </div>

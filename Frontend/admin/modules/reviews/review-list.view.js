@@ -66,8 +66,8 @@ export const ReviewListView = {
     const complaints = this.reviews.filter(r => r.is_complaint).length;
     const conformity = this.reviews.filter(r => !r.is_complaint).length;
     const visibleCount = this.reviews.filter(r => r.is_visible).length;
-    const positive = this.reviews.filter(r => r.rating >= 4).length;
-    const satisfactionRate = total > 0 ? Math.round((positive / total) * 100) : 100;
+    const positive = this.reviews.filter(r => r.sentiment_label === 'positive' || r.rating >= 4).length;
+    const satisfactionRate = total > 0 ? `${Math.round((positive / total) * 100)}%` : 'N/A';
 
     return `
       <div class="space-y-6">
@@ -91,7 +91,7 @@ export const ReviewListView = {
           <div class="bg-white p-4 rounded-xl border border-slate-border shadow-sm flex items-center justify-between">
             <div>
               <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Satisfacción</p>
-              <p class="text-2xl font-bold text-emerald-600 mt-0.5" id="kpi-satisfaction-reviews">${satisfactionRate}%</p>
+              <p class="text-2xl font-bold text-emerald-600 mt-0.5" id="kpi-satisfaction-reviews">${satisfactionRate}</p>
               <p class="text-[11px] text-gray-400">${positive} de ${total} positivas</p>
             </div>
             <div class="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl">
@@ -319,15 +319,15 @@ export const ReviewListView = {
     const complaints = this.reviews.filter(r => r.is_complaint).length;
     const conformity = this.reviews.filter(r => !r.is_complaint).length;
     const visibleCount = this.reviews.filter(r => r.is_visible).length;
-    const positive = this.reviews.filter(r => r.rating >= 4).length;
-    const satisfactionRate = total > 0 ? Math.round((positive / total) * 100) : 100;
+    const positive = this.reviews.filter(r => r.sentiment_label === 'positive' || r.rating >= 4).length;
+    const satisfactionRate = total > 0 ? `${Math.round((positive / total) * 100)}%` : 'N/A';
 
     const kpiSatisfaction = document.getElementById('kpi-satisfaction-reviews');
     const kpiTotal = document.getElementById('kpi-total-reviews');
     const kpiVisible = document.getElementById('kpi-visible-reviews');
     const kpiComplaints = document.getElementById('kpi-complaints-reviews');
 
-    if (kpiSatisfaction) kpiSatisfaction.textContent = `${satisfactionRate}%`;
+    if (kpiSatisfaction) kpiSatisfaction.textContent = satisfactionRate;
     if (kpiTotal) kpiTotal.textContent = total;
     if (kpiVisible) kpiVisible.textContent = visibleCount;
     if (kpiComplaints) kpiComplaints.textContent = complaints;

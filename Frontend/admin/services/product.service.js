@@ -103,10 +103,44 @@ export const ProductService = {
   },
 
   /**
-   * Obtiene TODOS los productos activos recorriendo todas las páginas del backend
-   * (max_page_size = 60). Evita que combos y promociones solo vean los primeros 12.
+   * Obtiene TODOS los productos activos en 1 sola consulta ligera (/products/lookup/)
+   * con caché de 60s y respaldo paginado automático. Evita demoras de 6–8s en combos/promociones.
    */
+  _lookupCache: null,
+  _lookupCacheAt: 0,
+
   async listAll(filters = {}) {
+    const hasCustomFilters = Boolean(filters.search || filters.category || filters.is_featured !== undefined);
+    const now = Date.now();
+    if (!hasCustomFilters && this._lookupCache && (now - this._lookupCacheAt) < 60000) {
+      return this._lookupCache;
+    }
+
+    if (!hasCustomFilters) {
+      try {
+        const lookupRes = await api.get('/products/lookup/');
+        const rawList = lookupRes?.results || (Array.isArray(lookupRes) ? lookupRes : []);
+        if (Array.isArray(rawList) && rawList.length > 0) {
+          const results = rawList.map(normalizeProduct);
+          const payload = {
+            count: results.length,
+            total_items: results.length,
+            total_pages: 1,
+            current_page: 1,
+            page_size: results.length,
+            next: null,
+            previous: null,
+            results
+          };
+          this._lookupCache = payload;
+          this._lookupCacheAt = now;
+          return payload;
+        }
+      } catch (err) {
+        console.warn('[ProductService] Fallback a listado paginado:', err?.message || err);
+      }
+    }
+
     const pageSize = 60;
     const firstPage = await this.list({ ...filters, page: 1, page_size: pageSize });
     const allResults = [...(firstPage.results || [])];
@@ -137,7 +171,7 @@ export const ProductService = {
       return true;
     });
 
-    return {
+    const fallbackPayload = {
       count: uniqueResults.length,
       total_items: uniqueResults.length,
       total_pages: 1,
@@ -147,6 +181,11 @@ export const ProductService = {
       previous: null,
       results: uniqueResults
     };
+    if (!hasCustomFilters) {
+      this._lookupCache = fallbackPayload;
+      this._lookupCacheAt = now;
+    }
+    return fallbackPayload;
   },
 
   async getById(id) {

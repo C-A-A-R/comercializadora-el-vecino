@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework import permissions, status
 
 from apps.product.models import Product, ProductViewLog, ProductQuoteLog, ProductReview
+from apps.user.api.permisos import IsAdmin
 
 
 class DashboardSummaryAPIView(APIView):
@@ -19,7 +20,7 @@ class DashboardSummaryAPIView(APIView):
     - Top 5 Productos Destacados vs. Alertas de Reclamos.
     - Resumen financiero de catálogo y tasa de cambio referencial.
     """
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [IsAdmin]
 
     def get(self, request, *args, **kwargs):
         now = timezone.now()
