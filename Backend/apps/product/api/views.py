@@ -221,6 +221,10 @@ class ExportCatalogPDFAPIView(APIView):
             base_qs = Product.all_objects.all()
         elif status_param == 'inactive':
             base_qs = Product.all_objects.filter(is_deleted=True)
+        elif status_param in ('en stock', 'in_stock', 'instock', 'available'):
+            base_qs = Product.objects.filter(is_deleted=False, stock__gt=0)
+        elif status_param in ('agotado', 'out_of_stock', 'outstock', 'unavailable'):
+            base_qs = Product.objects.filter(is_deleted=False, stock__lte=0)
         else:
             base_qs = Product.objects.filter(is_deleted=False)
 
@@ -472,6 +476,10 @@ class ProductViewSet(BaseViewSet):
             base_qs = Product.all_objects.all()
         elif status_param == 'inactive':
             base_qs = Product.all_objects.filter(is_deleted=True)
+        elif status_param in ('en stock', 'in_stock', 'instock', 'available'):
+            base_qs = Product.objects.filter(is_deleted=False, stock__gt=0)
+        elif status_param in ('agotado', 'out_of_stock', 'outstock', 'unavailable'):
+            base_qs = Product.objects.filter(is_deleted=False, stock__lte=0)
         else:
             base_qs = Product.objects.filter(is_deleted=False)
 

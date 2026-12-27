@@ -77,8 +77,6 @@ class CommercialEventAlertSerializer(serializers.ModelSerializer):
             'message',
             'event_year',
             'days_until_event',
-            'telegram_sent',
-            'telegram_error',
             'is_read',
             'read_at',
             'metadata',
@@ -87,8 +85,6 @@ class CommercialEventAlertSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id',
-            'telegram_sent',
-            'telegram_error',
             'created_at',
             'updated_at',
         ]

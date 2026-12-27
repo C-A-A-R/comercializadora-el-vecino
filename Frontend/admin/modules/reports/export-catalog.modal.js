@@ -1,10 +1,12 @@
 import { CategoryService } from '../../services/category.service.js';
-import { ReportService } from '../../services/report.service.js';
+import { ReportService, REPORT_TIMEOUTS, REPORT_STAGES } from '../../services/report.service.js';
 import { Toast } from '../../components/ui/Toast.js';
+import { LongProcessModal } from '../../components/ui/LongProcessModal.js';
 
 export const ExportCatalogModal = {
   categories: [],
   subcategories: [],
+  lastCount: null,
   state: {
     scope: 'all', // 'all' | 'filtered'
     category: '',
@@ -399,8 +401,10 @@ export const ExportCatalogModal = {
 
     try {
       const count = await ReportService.getCatalogExportCount(this.state);
+      this.lastCount = count;
       label.textContent = `~ ${count} ${count === 1 ? 'producto seleccionado' : 'productos seleccionados'} para exportar`;
     } catch {
+      this.lastCount = null;
       label.textContent = 'Listo para exportar catálogo';
     }
   },
@@ -502,16 +506,45 @@ export const ExportCatalogModal = {
       confirmBtn.disabled = true;
       confirmBtn.innerHTML = `
         <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
-        <span>Generando PDF...</span>
+        <span>Preparando...</span>
       `;
 
+      const estimatedHint = Number.isFinite(this.lastCount)
+        ? `Incluye ${this.lastCount} ${this.lastCount === 1 ? 'producto' : 'productos'} en el catálogo`
+        : '';
+
       try {
-        await ReportService.downloadCatalogPdf(this.state);
-        Toast.show({ message: 'Catálogo PDF descargado con éxito', type: 'success' });
+        const { elapsedSeconds } = await LongProcessModal.run({
+          title: 'Generando Catálogo PDF',
+          subtitle: 'Compilando categorías, imágenes y especificaciones de tus productos.',
+          estimatedHint,
+          timeoutMs: REPORT_TIMEOUTS.PDF,
+          stages: REPORT_STAGES.PDF,
+          task: ({ signal, onProgress }) =>
+            ReportService.downloadCatalogPdf(this.state, {
+              signal,
+              onProgress,
+              timeoutMs: REPORT_TIMEOUTS.PDF
+            })
+        });
+        Toast.show({
+          message: `Catálogo PDF descargado con éxito`,
+          type: 'success'
+        });
         this.close();
       } catch (err) {
-        console.error('[ExportCatalogModal] Error al exportar catálogo:', err);
-        Toast.show({ message: 'Error al generar el catálogo PDF. Intente de nuevo.', type: 'error' });
+        if (err?.isAborted) {
+          Toast.show({ message: 'Generación del catálogo cancelada', type: 'info' });
+        } else {
+          console.error('[ExportCatalogModal] Error al exportar catálogo:', err);
+          if (!err?.alreadyReported) {
+            Toast.show({
+              message: err?.message || 'Error al generar el catálogo PDF. Intente de nuevo.',
+              type: 'error',
+              duration: 6000
+            });
+          }
+        }
       } finally {
         confirmBtn.disabled = false;
         confirmBtn.innerHTML = originalHtml;

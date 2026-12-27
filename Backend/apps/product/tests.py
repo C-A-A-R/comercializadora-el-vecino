@@ -700,6 +700,36 @@ class CatalogPDFExportTest(TestCase):
         ]
         self.assertGreaterEqual(len(subcategory_header_pages), 2)
 
+    def test_export_pdf_cycles_header_templates_for_more_than_six_categories(self):
+        """Más de 6 categorías deben rotar entre las plantillas de abridor sin IndexError."""
+        import io
+        from pypdf import PdfReader
+        from apps.product.models import Category, SubCategory
+
+        for idx in range(8):
+            category = Category.objects.create(category_name=f"Categoría {idx + 1}")
+            sub_category = SubCategory.objects.create(
+                category=category,
+                sub_category_name=f"SubCategoría {idx + 1}"
+            )
+            product = Product.objects.create(
+                product_name=f"Producto {idx + 1}",
+                price=100 + idx
+            )
+            product.sub_categories.add(sub_category)
+
+        response = self.client.get('/api/catalog/export-pdf/')
+        self.assertEqual(response.status_code, 200)
+        reader = PdfReader(io.BytesIO(response.content))
+        # 1 portada + 1 índice + 8 abridores de categoría + 8 páginas de productos = 18
+        self.assertEqual(len(reader.pages), 18)
+
+        response_subs = self.client.get('/api/catalog/export-pdf/?include_subcategory_headers=true')
+        self.assertEqual(response_subs.status_code, 200)
+        reader_subs = PdfReader(io.BytesIO(response_subs.content))
+        # 1 portada + 1 índice + 8 abridores categoría + 8 abridores subcategoría + 8 productos = 26
+        self.assertEqual(len(reader_subs.pages), 26)
+
     def test_export_pdf_with_image_rendering(self):
         """Verifica que productos con imágenes no provoquen errores durante el renderizado ReportLab."""
         import io

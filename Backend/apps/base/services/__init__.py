@@ -1,3 +1,1 @@
-from .telegram import BaseTelegramService
-
-__all__ = ['BaseTelegramService']
+__all__ = []

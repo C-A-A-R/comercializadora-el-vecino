@@ -22,5 +22,7 @@ class HistoryRequestMiddleware:
 
     def __call__(self, request):
         _thread_locals.request = request
-        response = self.get_response(request)
-        return response
+        try:
+            return self.get_response(request)
+        finally:
+            _thread_locals.request = None

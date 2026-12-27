@@ -365,6 +365,7 @@ class ProductSerializer(serializers.ModelSerializer):
             'description',
             'is_feature_product',
             'price',
+            'stock',
             'product_image',
             'product_video',
             'features',

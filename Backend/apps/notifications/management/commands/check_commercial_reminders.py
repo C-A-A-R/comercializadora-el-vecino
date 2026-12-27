@@ -4,7 +4,7 @@ from apps.notifications.services.reminder_service import check_and_send_commerci
 
 
 class Command(BaseCommand):
-    help = 'Evalúa las fechas comerciales especiales y envía recordatorios vía Telegram y en vivo vía SSE si están dentro de la ventana de anticipación.'
+    help = 'Evalúa las fechas comerciales especiales y emite notificaciones web (BD + SSE) si están dentro de la ventana de anticipación.'
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -44,5 +44,4 @@ class Command(BaseCommand):
         )
 
         for alert in result.get('alerts', []):
-            status_tg = "✓ Telegram enviado" if alert['telegram_sent'] else "✗ Telegram no enviado"
-            self.stdout.write(f"  • {alert['season']} ({alert['days_left']} días restantes) -> {status_tg}")
+            self.stdout.write(f"  • {alert['season']} ({alert['days_left']} días restantes) -> Alerta web #{alert['id']}")

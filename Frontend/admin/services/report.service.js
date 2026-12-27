@@ -1,39 +1,52 @@
 import { CONFIG } from '../../js/config.module.js';
 import { api } from '../../js/api.js';
 
+export const DEFAULT_REPORT_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos para reportes/catálogos extensos
+export const REPORT_TIMEOUTS = {
+  PDF: 10 * 60 * 1000,
+  EXCEL: 5 * 60 * 1000
+};
+
+export const REPORT_STAGES = {
+  PDF: [
+    { atSeconds: 0, label: 'Consultando productos y categorías activas...' },
+    { atSeconds: 4, label: 'Procesando imágenes y fichas técnicas...' },
+    { atSeconds: 18, label: 'Maquetando índice, abridores y páginas PDF...' },
+    { atSeconds: 45, label: 'Ensamblando archivo PDF completo (catálogos amplios tardan más)...' }
+  ],
+  EXCEL: [
+    { atSeconds: 0, label: 'Consultando registros en base de datos...' },
+    { atSeconds: 4, label: 'Compilando filas, columnas y estilos...' },
+    { atSeconds: 15, label: 'Empaquetando libro Excel (.xlsx)...' }
+  ]
+};
+
 export const ReportService = {
-  async downloadReport(endpoint, defaultFilename) {
-    const token = api.getToken()
-      || sessionStorage.getItem('ev_admin_token')
-      || localStorage.getItem('ev_admin_token');
-
-    const headers = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+  _extractFilename(contentDisposition, defaultFilename) {
+    if (!contentDisposition) return defaultFilename;
+    const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8Match && utf8Match[1]) {
+      try {
+        return decodeURIComponent(utf8Match[1].trim());
+      } catch {
+        // continuar con match estándar
+      }
     }
+    const match = contentDisposition.match(/filename="?([^";]+)"?/i);
+    return (match && match[1]) ? match[1].trim() : defaultFilename;
+  },
 
-    const baseUrl = (CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
+  async downloadReport(endpoint, defaultFilename, options = {}) {
     const cleanEndpoint = endpoint.replace(/^\/+/, '');
-
-    const response = await fetch(`${baseUrl}/${cleanEndpoint}`, {
-      method: 'GET',
-      headers
+    const { blob, contentDisposition } = await api.downloadBlob(cleanEndpoint, {
+      timeoutMs: options.timeoutMs ?? DEFAULT_REPORT_TIMEOUT_MS,
+      signal: options.signal,
+      onProgress: options.onProgress
     });
 
-    if (!response.ok) {
-      throw new Error(`Error en descarga de reporte: HTTP ${response.status}`);
-    }
-
-    const blob = await response.blob();
-    const contentDisposition = response.headers.get('Content-Disposition');
-    let filename = defaultFilename;
-
-    if (contentDisposition) {
-      const match = contentDisposition.match(/filename="?([^"]+)"?/);
-      if (match && match[1]) filename = match[1];
-    }
-
+    const filename = this._extractFilename(contentDisposition, defaultFilename);
     this._triggerDownload(blob, filename);
+    return { filename, sizeBytes: blob.size };
   },
 
   buildCatalogExportParams(options = {}) {
@@ -104,44 +117,65 @@ export const ReportService = {
     return Number(response?.count ?? 0);
   },
 
-  async downloadCatalogPdf(options = {}) {
+  async downloadCatalogPdf(options = {}, requestOptions = {}) {
     const today = new Date().toISOString().split('T')[0];
     const query = this.buildCatalogExportParams(options);
     const endpoint = query ? `catalog/export-pdf/?${query}` : 'catalog/export-pdf/';
-    return this.downloadReport(endpoint, `catalogo_el_vecino_${today}.pdf`);
+    return this.downloadReport(endpoint, `catalogo_el_vecino_${today}.pdf`, {
+      timeoutMs: REPORT_TIMEOUTS.PDF,
+      ...requestOptions
+    });
   },
 
-  async downloadInventoryPdf() {
+  async downloadInventoryPdf(requestOptions = {}) {
     const today = new Date().toISOString().split('T')[0];
-    return this.downloadReport('catalog/export-pdf/', `inventario_el_vecino_${today}.pdf`);
+    return this.downloadReport('catalog/export-pdf/', `inventario_el_vecino_${today}.pdf`, {
+      timeoutMs: REPORT_TIMEOUTS.PDF,
+      ...requestOptions
+    });
   },
 
-  async downloadProductsExcel() {
+  async downloadProductsExcel(requestOptions = {}) {
     const today = new Date().toISOString().split('T')[0];
-    return this.downloadReport('reports/productos/?tipo=excel', `reporte_productos_${today}.xlsx`);
+    return this.downloadReport('reports/productos/?tipo=excel', `reporte_productos_${today}.xlsx`, {
+      timeoutMs: REPORT_TIMEOUTS.EXCEL,
+      ...requestOptions
+    });
   },
 
-  async downloadCategoriesExcel() {
+  async downloadCategoriesExcel(requestOptions = {}) {
     const today = new Date().toISOString().split('T')[0];
     return this.downloadReport(
       'reports/categorias-subcategorias/?tipo=excel',
-      `reporte_categorias_subcategorias_${today}.xlsx`
+      `reporte_categorias_subcategorias_${today}.xlsx`,
+      {
+        timeoutMs: REPORT_TIMEOUTS.EXCEL,
+        ...requestOptions
+      }
     );
   },
 
-  async downloadDiscountsExcel() {
+  async downloadDiscountsExcel(requestOptions = {}) {
     const today = new Date().toISOString().split('T')[0];
     return this.downloadReport(
       'promotions/reports/promociones/?tipo=excel',
-      `reporte_promociones_${today}.xlsx`
+      `reporte_promociones_${today}.xlsx`,
+      {
+        timeoutMs: REPORT_TIMEOUTS.EXCEL,
+        ...requestOptions
+      }
     );
   },
 
-  async downloadCombosExcel() {
+  async downloadCombosExcel(requestOptions = {}) {
     const today = new Date().toISOString().split('T')[0];
     return this.downloadReport(
       'promotions/reports/combos/?tipo=excel',
-      `reporte_promociones_combos_${today}.xlsx`
+      `reporte_promociones_combos_${today}.xlsx`,
+      {
+        timeoutMs: REPORT_TIMEOUTS.EXCEL,
+        ...requestOptions
+      }
     );
   },
 
@@ -153,7 +187,9 @@ export const ReportService = {
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
+    setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+      a.remove();
+    }, 1500);
   }
 };

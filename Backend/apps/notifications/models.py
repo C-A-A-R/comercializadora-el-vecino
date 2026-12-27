@@ -148,8 +148,7 @@ class CommercialEventAlert(BaseModel):
     """
     Modelo para registrar el historial de alertas emitidas y notificaciones activas.
     
-    Alimenta tanto el sistema de alertas de la web (leídas/no leídas)
-    como la trazabilidad de envíos hacia Telegram.
+    Alimenta el sistema de alertas de la web (leídas/no leídas) y el canal en vivo (SSE).
     Soporta temporadas comerciales y notificaciones de eventos transversales.
     """
     EVENT_TYPE_CHOICES = [
@@ -179,9 +178,6 @@ class CommercialEventAlert(BaseModel):
     message = models.TextField('Cuerpo del Mensaje')
     event_year = models.PositiveIntegerField('Año del Evento', null=True, blank=True)
     days_until_event = models.IntegerField('Días Restantes al Emitir', null=True, blank=True)
-    
-    telegram_sent = models.BooleanField('Enviado a Telegram', default=False)
-    telegram_error = models.TextField('Detalle de Error de Telegram', blank=True, null=True)
     
     is_read = models.BooleanField('Leída en Panel Web', default=False, db_index=True)
     read_at = models.DateTimeField('Fecha de Lectura', null=True, blank=True)

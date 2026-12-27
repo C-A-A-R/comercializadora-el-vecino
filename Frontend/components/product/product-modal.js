@@ -121,25 +121,9 @@ const ProductModal = {
             <ul class="product-modal-specs-list">
               ${specsHtml}
             </ul>
-
-            <div class="p-3 rounded-xl bg-slate-surface text-xs text-deep-obsidian flex items-center gap-2">
-              <span class="material-symbols-outlined text-electric-blue text-[18px]">verified_user</span>
-              <span><strong>Garantía Oficial:</strong> ${product.warranty || 'Garantía directa de fábrica + Factura DIAN'}</span>
-            </div>
           </div>
 
           <div>
-            <div class="product-modal-pricing">
-              ${hasPrice ? `
-                <span class="product-modal-price-main">${formattedPrice}</span>
-                ${formattedOldPrice ? `<span class="product-card-old-price text-base">${formattedOldPrice}</span>` : ''}
-              ` : `
-                <span class="product-modal-price-consult">
-                  <span class="material-symbols-outlined">sell</span>
-                  <span>Precio mayorista a consultar por WhatsApp</span>
-                </span>
-              `}
-            </div>
 
             <div class="product-modal-actions">
               <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-card-quote product-modal-btn-wa" onclick="ProductCard.trackQuote('${product.id}')">

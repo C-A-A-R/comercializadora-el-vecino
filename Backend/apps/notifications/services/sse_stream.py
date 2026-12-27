@@ -61,8 +61,8 @@ def sse_event_generator(client_queue: queue.Queue) -> Generator[str, None, None]
                 # Keep-alive ping para evitar timeouts de proxies/navegadores
                 yield ": keep-alive\n\n"
     except GeneratorExit:
-        # El cliente cerró la pestaña o conexión HTTP
-        unregister_client(client_queue)
+        pass
     except Exception as e:
         logger.error("[SSE] Error en stream de cliente: %s", str(e))
+    finally:
         unregister_client(client_queue)

@@ -69,17 +69,57 @@ export class Api {
     return `${base}${normalizedPath}${search ? `?${search}` : ''}`;
   }
 
-  async request(endpoint, options = {}) {
-    const url = this.buildUrl(endpoint);
-    const headers = this.getHeaders(options.headers, endpoint);
+  _createAbortContext(timeoutMs = 0, externalSignal = null) {
+    const controller = new AbortController();
+    let timeoutId = null;
+    let timedOut = false;
 
-    if (options.body instanceof FormData) {
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
+
+    return {
+      signal: controller.signal,
+      isTimedOut: () => timedOut,
+      cleanup: () => {
+        if (timeoutId) clearTimeout(timeoutId);
+        if (externalSignal) {
+          externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    };
+  }
+
+  async _fetchResponse(endpoint, options = {}) {
+    const url = this.buildUrl(endpoint);
+    const {
+      timeoutMs = 0,
+      signal: externalSignal = null,
+      ...fetchOptions
+    } = options;
+    const headers = this.getHeaders(fetchOptions.headers, endpoint);
+
+    if (fetchOptions.body instanceof FormData) {
       delete headers['Content-Type'];
     }
 
+    const abortCtx = this._createAbortContext(timeoutMs, externalSignal);
     const config = {
-      ...options,
-      headers
+      ...fetchOptions,
+      headers,
+      signal: abortCtx.signal
     };
 
     try {
@@ -111,6 +151,7 @@ export class Api {
         }
         const err = new Error(errorData.message || 'Credenciales inválidas o sesión expirada.');
         err.isAuthError = true;
+        err.status = 401;
         throw err;
       }
 
@@ -145,17 +186,101 @@ export class Api {
         throw err;
       }
 
-      if (response.status === 204) {
-        return { success: true };
-      }
-
-      return await response.json();
+      return { response, abortCtx };
     } catch (networkError) {
-      if (networkError.isAuthError || networkError.isForbidden) {
+      abortCtx.cleanup();
+      if (networkError.isAuthError || networkError.isForbidden || networkError.status) {
         throw networkError;
+      }
+      if (abortCtx.isTimedOut()) {
+        const err = new Error(`La solicitud superó el tiempo máximo de espera (${Math.round(timeoutMs / 1000)}s).`);
+        err.isTimeout = true;
+        err.timeoutMs = timeoutMs;
+        throw err;
+      }
+      if (networkError.name === 'AbortError' || externalSignal?.aborted) {
+        const err = new Error('Solicitud cancelada.');
+        err.isAborted = true;
+        throw err;
       }
       console.error(`[Api] Error de conexión con el backend ("${url}"):`, networkError.message);
       throw networkError;
+    }
+  }
+
+  async request(endpoint, options = {}) {
+    const { response, abortCtx } = await this._fetchResponse(endpoint, options);
+    try {
+      if (response.status === 204) {
+        return { success: true };
+      }
+      return await response.json();
+    } finally {
+      abortCtx.cleanup();
+    }
+  }
+
+  async downloadBlob(endpoint, options = {}) {
+    const {
+      timeoutMs = 10 * 60 * 1000,
+      onProgress = null,
+      headers = {},
+      ...restOptions
+    } = options;
+
+    const { response, abortCtx } = await this._fetchResponse(endpoint, {
+      method: 'GET',
+      timeoutMs,
+      headers: { Accept: '*/*', ...headers },
+      ...restOptions
+    });
+
+    try {
+      const contentType = response.headers.get('Content-Type') || 'application/octet-stream';
+      const contentDisposition = response.headers.get('Content-Disposition') || '';
+      const rawLength = response.headers.get('Content-Length');
+      const totalBytes = rawLength ? parseInt(rawLength, 10) : 0;
+
+      let blob;
+      if (response.body && typeof response.body.getReader === 'function' && typeof onProgress === 'function') {
+        const reader = response.body.getReader();
+        const chunks = [];
+        let receivedBytes = 0;
+
+        onProgress({ phase: 'downloading', receivedBytes: 0, totalBytes: totalBytes || null });
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            receivedBytes += value.byteLength;
+            onProgress({ phase: 'downloading', receivedBytes, totalBytes: totalBytes || null });
+          }
+        }
+        blob = new Blob(chunks, { type: contentType });
+      } else {
+        if (typeof onProgress === 'function') {
+          onProgress({ phase: 'downloading', receivedBytes: 0, totalBytes: totalBytes || null });
+        }
+        blob = await response.blob();
+      }
+
+      return { blob, contentDisposition, contentType };
+    } catch (readErr) {
+      if (abortCtx.isTimedOut()) {
+        const err = new Error(`La descarga superó el tiempo máximo de espera (${Math.round(timeoutMs / 1000)}s).`);
+        err.isTimeout = true;
+        err.timeoutMs = timeoutMs;
+        throw err;
+      }
+      if (readErr?.name === 'AbortError' || options.signal?.aborted) {
+        const err = new Error('Descarga cancelada.');
+        err.isAborted = true;
+        throw err;
+      }
+      throw readErr;
+    } finally {
+      abortCtx.cleanup();
     }
   }
 

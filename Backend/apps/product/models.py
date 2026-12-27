@@ -73,6 +73,7 @@ class Product(BaseModel):
     description = models.TextField('Descripción', null=True, blank=True)
     is_feature_product = models.BooleanField('Producto Destacado', default=False)
     price = models.DecimalField('Precio', max_digits=12, decimal_places=2, default=0)
+    stock = models.PositiveIntegerField('Stock Disponible', default=0)
     product_image = models.ImageField('Imagen del Producto', upload_to=rename_image_upload_to, null=True, blank=True)
     product_video = models.FileField('Video del Producto', upload_to=rename_video_upload_to, null=True, blank=True)
 

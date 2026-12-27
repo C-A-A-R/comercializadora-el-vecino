@@ -290,7 +290,7 @@ function createPromotionCardHTML(promo) {
               </div>
               <div class="combo-duo-inclusion-info">
                 <span class="combo-duo-inclusion-name" title="${promo.productName || promo.title}">${promo.productName || promo.title}</span>
-                <span class="combo-duo-inclusion-detail">Garantía oficial directa y flete bonificado</span>
+                <span class="combo-duo-inclusion-detail">Flete bonificado</span>
               </div>
             </div>
 
@@ -378,7 +378,7 @@ window.openPromoModal = function(promoId) {
 
       <div>
         <h4 class="font-display font-bold text-base" style="margin-bottom: var(--space-sm); border-bottom: 1px solid var(--slate-border); padding-bottom: var(--space-xs);">
-          ${isCombo ? 'Equipos y Beneficios Incluidos en el Paquete' : 'Detalles de la Rebaja y Garantía Oficial'}
+          ${isCombo ? 'Equipos y Beneficios Incluidos en el Paquete' : 'Detalles de la Rebaja'}
         </h4>
 
         ${isCombo ? `
@@ -420,7 +420,7 @@ window.openPromoModal = function(promoId) {
             <span>Publicación Oficial Directa de Bodega</span>
           </div>
           <p class="text-muted" style="font-size: var(--font-size-xs); margin-top: var(--space-3xs); line-height: 1.4;">
-            Lote sellado con flete bonificado y garantía de fábrica directa. Consultamos disponibilidad en tiempo real al cotizar por WhatsApp.
+            Lote sellado con flete bonificado. Consultamos disponibilidad en tiempo real al cotizar por WhatsApp.
           </p>
         </div>
 

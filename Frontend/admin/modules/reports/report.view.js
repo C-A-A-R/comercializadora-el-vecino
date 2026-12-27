@@ -1,5 +1,6 @@
-import { ReportService } from '../../services/report.service.js';
+import { ReportService, REPORT_TIMEOUTS, REPORT_STAGES } from '../../services/report.service.js';
 import { Toast } from '../../components/ui/Toast.js';
+import { LongProcessModal } from '../../components/ui/LongProcessModal.js';
 import { ExportCatalogModal } from './export-catalog.modal.js';
 
 export const ReportView = {
@@ -20,6 +21,10 @@ export const ReportView = {
               </div>
               <h3 class="font-bold text-lg text-deep-obsidian font-display">Catálogo de Productos PDF</h3>
               <p class="text-xs text-gray-500">Descarga la lista de productos activos con sus imágenes, precios y especificaciones técnicas.</p>
+              <p class="text-[11px] text-gray-400 flex items-center gap-1 pt-1">
+                <span class="material-symbols-outlined text-xs">schedule</span>
+                <span>Incluye imágenes de catálogo • Espera un poco más</span>
+              </p>
             </div>
             <button id="download-catalog-btn" class="w-full py-2.5 px-4 bg-electric-blue text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors flex items-center justify-center gap-2">
               <span class="material-symbols-outlined text-sm">download</span>
@@ -84,6 +89,10 @@ export const ReportView = {
               </div>
               <h3 class="font-bold text-lg text-deep-obsidian font-display">Reporte de Inventario PDF</h3>
               <p class="text-xs text-gray-500">Genera un informe detallado con el stock actual, niveles mínimos, SKU y valor total del inventario.</p>
+              <p class="text-[11px] text-gray-400 flex items-center gap-1 pt-1">
+                <span class="material-symbols-outlined text-xs">schedule</span>
+                <span>Procesamiento completo • Espera ampliada hasta 10 min</span>
+              </p>
             </div>
             <button id="download-inventory-btn" class="w-full py-2.5 px-4 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-black transition-colors flex items-center justify-center gap-2">
               <span class="material-symbols-outlined text-sm">download</span>
@@ -102,30 +111,85 @@ export const ReportView = {
     document.getElementById('download-catalog-btn')?.addEventListener('click', () => {
       ExportCatalogModal.open();
     });
-    this._bindButton('download-inventory-btn', () => ReportService.downloadInventoryPdf(), 'Inventario');
-    this._bindButton('download-products-excel-btn', () => ReportService.downloadProductsExcel(), 'Productos Excel');
-    this._bindButton('download-categories-excel-btn', () => ReportService.downloadCategoriesExcel(), 'Taxonomía Excel');
-    this._bindButton('download-discounts-excel-btn', () => ReportService.downloadDiscountsExcel(), 'Promociones Excel');
-    this._bindButton('download-combos-excel-btn', () => ReportService.downloadCombosExcel(), 'Combos Excel');
+    this._bindButton('download-inventory-btn', (opts) => ReportService.downloadInventoryPdf(opts), {
+      label: 'Inventario PDF',
+      title: 'Generando Reporte de Inventario PDF',
+      subtitle: 'El servidor está procesando todos los productos e imágenes en PDF.',
+      stages: REPORT_STAGES.PDF,
+      timeoutMs: REPORT_TIMEOUTS.PDF
+    });
+    this._bindButton('download-products-excel-btn', (opts) => ReportService.downloadProductsExcel(opts), {
+      label: 'Productos Excel',
+      title: 'Exportando Productos a Excel',
+      subtitle: 'Compilando productos, taxonomía y especificaciones.',
+      stages: REPORT_STAGES.EXCEL,
+      timeoutMs: REPORT_TIMEOUTS.EXCEL
+    });
+    this._bindButton('download-categories-excel-btn', (opts) => ReportService.downloadCategoriesExcel(opts), {
+      label: 'Taxonomía Excel',
+      title: 'Exportando Categorías y Subcategorías',
+      subtitle: 'Generando hoja Excel con la estructura de categorías.',
+      stages: REPORT_STAGES.EXCEL,
+      timeoutMs: REPORT_TIMEOUTS.EXCEL
+    });
+    this._bindButton('download-discounts-excel-btn', (opts) => ReportService.downloadDiscountsExcel(opts), {
+      label: 'Promociones Excel',
+      title: 'Exportando Promociones a Excel',
+      subtitle: 'Generando listado actualizado de promociones con descuento.',
+      stages: REPORT_STAGES.EXCEL,
+      timeoutMs: REPORT_TIMEOUTS.EXCEL
+    });
+    this._bindButton('download-combos-excel-btn', (opts) => ReportService.downloadCombosExcel(opts), {
+      label: 'Combos Excel',
+      title: 'Exportando Combos a Excel',
+      subtitle: 'Generando hoja Excel con combos y productos incluidos.',
+      stages: REPORT_STAGES.EXCEL,
+      timeoutMs: REPORT_TIMEOUTS.EXCEL
+    });
   },
 
-  _bindButton(buttonId, downloadFn, label) {
+  _bindButton(buttonId, downloadFn, config) {
     const btn = document.getElementById(buttonId);
     if (!btn) return;
+
+    const label = typeof config === 'string' ? config : config.label;
+    const title = typeof config === 'string' ? `Generando ${label}` : config.title;
+    const subtitle = typeof config === 'string'
+      ? 'Este proceso puede tardar varios segundos según el volumen de datos.'
+      : config.subtitle;
+    const stages = typeof config === 'string' ? REPORT_STAGES.PDF : config.stages;
+    const timeoutMs = typeof config === 'string' ? REPORT_TIMEOUTS.PDF : config.timeoutMs;
 
     btn.addEventListener('click', async () => {
       const originalContent = btn.innerHTML;
       btn.disabled = true;
       btn.innerHTML = `
         <span class="material-symbols-outlined text-sm animate-spin">progress_activity</span>
-        <span>Generando reporte...</span>
+        <span>Procesando...</span>
       `;
 
       try {
-        await downloadFn();
-        Toast.show({ message: `Reporte de ${label} descargado con éxito`, type: 'success' });
+        const { elapsedSeconds } = await LongProcessModal.run({
+          title,
+          subtitle,
+          stages,
+          timeoutMs,
+          task: ({ signal, onProgress }) => downloadFn({ signal, onProgress, timeoutMs })
+        });
+        Toast.show({
+          message: `Reporte de ${label} descargado con éxito (${elapsedSeconds} s)`,
+          type: 'success'
+        });
       } catch (err) {
-        Toast.show({ message: `Error al generar el reporte de ${label}. Intente de nuevo.`, type: 'error' });
+        if (err?.isAborted) {
+          Toast.show({ message: `Generación de ${label} cancelada`, type: 'info' });
+        } else if (!err?.alreadyReported) {
+          Toast.show({
+            message: err?.message || `Error al generar el reporte de ${label}. Intente de nuevo.`,
+            type: 'error',
+            duration: 6000
+          });
+        }
       } finally {
         btn.disabled = false;
         btn.innerHTML = originalContent;

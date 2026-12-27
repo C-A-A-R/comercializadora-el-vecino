@@ -31,7 +31,7 @@ class SpecialCommercialDateAdmin(admin.ModelAdmin):
     )
     actions = ['test_alert_action', 'activate_action', 'deactivate_action']
 
-    @admin.action(description="🧪 Disparar alerta de prueba (Telegram + Web)")
+    @admin.action(description="🧪 Disparar alerta de prueba (Web)")
     def test_alert_action(self, request, queryset):
         for season in queryset:
             notify_event(
@@ -39,7 +39,7 @@ class SpecialCommercialDateAdmin(admin.ModelAdmin):
                 title=f"[Admin Test] Recordatorio: {season.name}",
                 message=f"Alerta de prueba manual emitida desde el panel de administración para {season.name}.",
                 commercial_date=season,
-                channels=['telegram', 'web']
+                channels=['web']
             )
         self.message_user(request, f"Alertas de prueba disparadas para {queryset.count()} temporada(s).")
 
@@ -61,12 +61,11 @@ class CommercialEventAlertAdmin(admin.ModelAdmin):
         'event_type',
         'commercial_date',
         'is_read',
-        'telegram_sent',
         'created_at',
     )
-    list_filter = ('is_read', 'event_type', 'telegram_sent', 'created_at')
+    list_filter = ('is_read', 'event_type', 'created_at')
     search_fields = ('title', 'message')
-    readonly_fields = ('created_at', 'updated_at', 'deleted_at', 'read_at', 'telegram_sent', 'telegram_error')
+    readonly_fields = ('created_at', 'updated_at', 'deleted_at', 'read_at')
     actions = ['mark_as_read_action']
 
     @admin.action(description="Marcar como leídas")

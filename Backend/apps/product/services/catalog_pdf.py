@@ -490,6 +490,8 @@ def _category_groups(products: Sequence[Any]) -> Tuple[List[Dict[str, Any]], Lis
             sub_categories = sub_categories.all()
         category_ids = set()
         for sub_category in sub_categories:
+            if getattr(sub_category, 'is_deleted', False):
+                continue
             category = getattr(sub_category, 'category', None)
             if not category or getattr(category, 'is_deleted', False):
                 continue
@@ -758,30 +760,24 @@ def build_filtered_catalog_pdf(
                 )
             )
 
-    # Cada sección recibe sus encabezados sobre la plantilla de su categoría.
-    category_header_template_ids = {}
-    category_order = []
+    # Cada sección recibe sus encabezados sobre la plantilla cíclica de su categoría.
+    category_header_template_ids: Dict[int, int] = {}
     rendered_category_headers = set()
     for section in catalog_sections:
         category = section["category"]
         if category.id not in category_header_template_ids:
-            category_order.append(category)
-            category_header_template_ids[category.id] = (
-                header_template_indices[len(category_order) - 1]
-                % len(header_template_indices)
-            )
+            header_slot = len(category_header_template_ids) % len(header_template_indices)
+            category_header_template_ids[category.id] = header_template_indices[header_slot]
 
     for section_index, section in enumerate(catalog_sections):
         category = section["category"]
+        header_index = category_header_template_ids[category.id]
         if include_subcategory_headers:
-            category_header_template_id = category_header_template_ids[category.id]
             if include_category_headers and category.id not in rendered_category_headers:
                 rendered_category_headers.add(category.id)
                 _add_overlay_page(
                     writer,
-                    _template_page(reader, header_template_indices[
-                        category_header_template_id
-                    ]),
+                    _template_page(reader, header_index),
                     lambda pdf_canvas, current_category=category: _draw_category_header(
                         pdf_canvas, current_category, layout_config
                     )
@@ -790,9 +786,7 @@ def build_filtered_catalog_pdf(
             subcategory = section["subcategory"]
             _add_overlay_page(
                 writer,
-                _template_page(reader, header_template_indices[
-                    category_header_template_id
-                ]),
+                _template_page(reader, header_index),
                 lambda pdf_canvas, current_category=category, current_subcategory=subcategory: _draw_category_header(
                     pdf_canvas,
                     current_category,
@@ -801,10 +795,6 @@ def build_filtered_catalog_pdf(
                 )
             )
         elif include_category_headers:
-            header_index = header_template_indices[
-                list(category_header_template_ids.keys()).index(category.id)
-                % len(header_template_indices)
-            ]
             _add_overlay_page(
                 writer,
                 _template_page(reader, header_index),

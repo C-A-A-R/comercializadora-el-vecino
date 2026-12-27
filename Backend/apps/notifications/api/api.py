@@ -12,7 +12,10 @@ from apps.notifications.api.serializers import (
     SpecialCommercialDateSerializer,
     CommercialEventAlertSerializer
 )
-from apps.notifications.services.reminder_service import check_and_send_commercial_reminders
+from apps.notifications.services.reminder_service import (
+    check_and_send_commercial_reminders,
+    evaluate_commercial_date,
+)
 from apps.notifications.services.dispatcher import notify_event
 from apps.notifications.services.sse_stream import register_client, sse_event_generator
 
@@ -22,8 +25,9 @@ class SpecialCommercialDateViewSet(BaseViewSet):
     ViewSet para la administración de fechas comerciales especiales:
     - Listado paginado y ordenado por mes/día.
     - Creación y edición manual de fechas comerciales por el administrador.
+    - Evaluación automática inmediata si la fecha creada/editada entra en su ventana de aviso.
     - Borrado lógico heredado de BaseViewSet.
-    - Acciones para evaluar recordatorios bajo demanda o enviar alertas de prueba.
+    - Acciones para evaluar recordatorios bajo demanda o enviar alertas de prueba web/SSE.
     """
     permission_classes = [IsAdmin]
     queryset = SpecialCommercialDate.objects.all()
@@ -33,21 +37,39 @@ class SpecialCommercialDateViewSet(BaseViewSet):
     ordering_fields = ['month', 'day', 'days_in_advance', 'name', 'created_at']
     ordering = ['month', 'day']
 
+    def perform_create(self, serializer):
+        season = serializer.save()
+        evaluate_commercial_date(season)
+
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        new_month = serializer.validated_data.get('month', instance.month)
+        new_day = serializer.validated_data.get('day', instance.day)
+        date_changed = (new_month != instance.month) or (new_day != instance.day)
+
+        season = serializer.save()
+        if date_changed and season.last_notified_year is not None:
+            season.last_notified_year = None
+            season.save(update_fields=['last_notified_year', 'updated_at'])
+
+        evaluate_commercial_date(season)
+
     @action(detail=True, methods=['post'], url_path='test-alert')
     def test_alert(self, request, pk=None):
         """
-        Dispara una alerta de prueba inmediata hacia Telegram y SSE para esta fecha especial.
+        Dispara una alerta de prueba inmediata hacia el panel web y SSE para esta fecha especial.
         """
         season = self.get_object()
         days_left = season.days_until()
         next_date = season.get_next_occurrence()
 
         title = f"[TEST] Alerta de Prueba: {season.name}"
+        strategy_text = season.suggested_strategy or season.description or 'Sin estrategia'
         message = (
-            f"🧪 Esta es una notificación de prueba para la temporada comercial <b>{season.name}</b>.\n\n"
-            f"📅 Próxima fecha: <b>{next_date.strftime('%d/%m/%Y')}</b> (faltan {days_left} días).\n"
-            f"💡 Estrategia configurada: {season.suggested_strategy or season.description or 'Sin estrategia'}\n"
-            f"⚙️ Días de anticipación configurados: {season.days_in_advance} días."
+            f'Notificación de prueba para "{season.name}". '
+            f"Próxima fecha: {next_date.strftime('%d/%m/%Y')} (faltan {days_left} días).\n"
+            f"Estrategia configurada: {strategy_text}\n"
+            f"Anticipación configurada: {season.days_in_advance} días."
         )
 
         alert = notify_event(
@@ -57,8 +79,8 @@ class SpecialCommercialDateViewSet(BaseViewSet):
             commercial_date=season,
             event_year=next_date.year,
             days_until_event=days_left,
-            channels=['telegram', 'web'],
-            metadata={'test': True, 'slug': season.slug}
+            channels=['web'],
+            metadata={'test': True, 'slug': season.slug, 'season_name': season.name}
         )
 
         serializer = CommercialEventAlertSerializer(alert)
@@ -80,14 +102,14 @@ class SpecialCommercialDateViewSet(BaseViewSet):
 class CommercialEventAlertViewSet(BaseViewSet):
     """
     ViewSet para consultar y gestionar el historial de notificaciones y alertas activas:
-    - Filtrado por estado de lectura (is_read), tipo de evento (event_type), estado de Telegram.
+    - Filtrado por estado de lectura (is_read) y tipo de evento (event_type).
     - Soporta marcar alertas leídas individualmente o en lote.
-    - Permite emitir eventos personalizados desde cualquier app o cliente autorizado.
+    - Permite emitir eventos personalizados hacia la barra administrativa web.
     """
     permission_classes = [IsAdmin]
     queryset = CommercialEventAlert.objects.all()
     serializer_class = CommercialEventAlertSerializer
-    filterset_fields = ['is_read', 'event_type', 'telegram_sent']
+    filterset_fields = ['is_read', 'event_type']
     search_fields = ['title', 'message']
     ordering_fields = ['created_at', 'id', 'is_read']
     ordering = ['-created_at', '-id']
@@ -115,10 +137,11 @@ class CommercialEventAlertViewSet(BaseViewSet):
     @action(detail=False, methods=['get'], url_path='active')
     def active_alerts(self, request):
         """Retorna las alertas no leídas ordenadas cronológicamente."""
-        active_qs = self.get_queryset().filter(is_read=False)[:50]
-        serializer = self.get_serializer(active_qs, many=True)
+        unread_qs = self.get_queryset().filter(is_read=False)
+        unread_count = unread_qs.count()
+        serializer = self.get_serializer(unread_qs[:50], many=True)
         return Response({
-            'unread_count': active_qs.count(),
+            'unread_count': unread_count,
             'results': serializer.data
         }, status=status.HTTP_200_OK)
 
@@ -131,7 +154,7 @@ class CommercialEventAlertViewSet(BaseViewSet):
         title = request.data.get('title')
         message = request.data.get('message')
         event_type = request.data.get('event_type', 'system_alert')
-        channels = request.data.get('channels', ['telegram', 'web'])
+        channels = request.data.get('channels', ['web'])
         metadata = request.data.get('metadata', {})
 
         if not title or not message:

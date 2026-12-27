@@ -29,7 +29,7 @@ const CONFIG = {
   // Beneficios de bodega
   benefits: [
     { icon: "local_shipping", title: "Flete Bonificado", subtitle: "En combos seleccionados" },
-    { icon: "verified_user", title: "Garantía de Fábrica", subtitle: "Hasta 10 años en motor" },
+    { icon: "verified_user", title: "Crédito Inmediato", subtitle: "Planes flexibles a tu medida sin papeleo" },
     { icon: "bolt", title: "Respuesta < 5 min", subtitle: "Asesoría técnica directa" },
     { icon: "warehouse", title: "Directo de Bodega", subtitle: "Sin intermediarios" }
   ],
