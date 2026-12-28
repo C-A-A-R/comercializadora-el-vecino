@@ -48,6 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
     minPrice: (urlParams.get('min_price') || '').trim(),
     maxPrice: (urlParams.get('max_price') || '').trim(),
     status: (urlParams.get('status') || 'active').trim() || 'active',
+    ids: (urlParams.get('ids') || urlParams.get('product_ids') || '')
+      .split(',')
+      .map(value => value.trim())
+      .filter(Boolean),
     includePrices: !['false', '0', 'no'].includes(String(urlParams.get('include_prices') || 'true').toLowerCase()),
     ordering: urlParams.get('ordering') || 'default',
     totalItems: 0,
@@ -126,6 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (state.minPrice) nextParams.set('min_price', state.minPrice);
       if (state.maxPrice) nextParams.set('max_price', state.maxPrice);
       if (state.status && state.status !== 'active') nextParams.set('status', state.status);
+      if (state.ids.length > 0) nextParams.set('ids', state.ids.join(','));
       if (!state.includePrices) nextParams.set('include_prices', 'false');
       if (state.ordering && state.ordering !== 'default') nextParams.set('ordering', state.ordering);
       const query = nextParams.toString();
@@ -499,6 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
         min_price: state.minPrice,
         max_price: state.maxPrice,
         status: state.status,
+        ids: state.ids.join(','),
         ordering: getBackendOrdering()
       });
 
@@ -556,6 +562,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.minPrice = '';
     state.maxPrice = '';
     state.status = 'active';
+    state.ids = [];
     state.includePrices = true;
     state.ordering = 'default';
 

@@ -501,6 +501,19 @@ class ProductViewSet(BaseViewSet):
 
         queryset = self._filter_products_by_taxonomy(queryset, params)
 
+        raw_ids = params.get('ids') or params.get('product_ids')
+        if raw_ids:
+            try:
+                ids = [
+                    int(value.strip())
+                    for value in str(raw_ids).split(',')
+                    if value.strip()
+                ]
+                if ids:
+                    queryset = queryset.filter(id__in=ids)
+            except ValueError:
+                pass
+
         min_price = params.get('min_price')
         if min_price not in (None, ''):
             try:

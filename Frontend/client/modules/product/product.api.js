@@ -72,6 +72,10 @@ const ProductApi = {
     if (filters.status && filters.status !== 'active') {
       params.status = String(filters.status);
     }
+    if (filters.ids || filters.product_ids) {
+      params.ids = String(filters.ids || filters.product_ids);
+      params.product_ids = String(filters.ids || filters.product_ids);
+    }
     if (filters.ordering && filters.ordering !== 'default') {
       params.ordering = filters.ordering;
     }
