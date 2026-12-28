@@ -171,7 +171,7 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
 
 # Seguridad del Portal Gerencial (Llave de Dispositivo + Anti Fuerza Bruta)
 MANAGER_ACCESS_KEY = env('MANAGER_ACCESS_KEY', default='')
-MANAGER_DEVICE_TTL_DAYS = env.int('MANAGER_DEVICE_TTL_DAYS', default=30)
+MANAGER_DEVICE_TTL_DAYS = env.int('MANAGER_DEVICE_TTL_DAYS', default=365)
 AUTH_RATE_LIMIT_MAX_ATTEMPTS = env.int('AUTH_RATE_LIMIT_MAX_ATTEMPTS', default=5)
 AUTH_RATE_LIMIT_WINDOW_SECONDS = env.int('AUTH_RATE_LIMIT_WINDOW_SECONDS', default=900)
 

@@ -77,7 +77,7 @@ def _gate_signing_key() -> bytes:
 
 
 def sign_manager_device_token(ttl_days: int | None = None) -> tuple[str, str]:
-    days = int(ttl_days if ttl_days is not None else getattr(settings, 'MANAGER_DEVICE_TTL_DAYS', 30))
+    days = int(ttl_days if ttl_days is not None else getattr(settings, 'MANAGER_DEVICE_TTL_DAYS', 365))
     expires_ts = int(time.time()) + (days * 86400)
     nonce = secrets.token_hex(12)
     payload = f"{expires_ts}.{nonce}"
@@ -176,7 +176,7 @@ def enforce_manager_gate_and_rate_limit(request, identifier: str = '') -> Respon
 class ManagerGateVerifyView(APIView):
     """
     Valida la Llave Maestra de Gerencia (MANAGER_ACCESS_KEY en .env) y emite
-    un token firmado de dispositivo autorizado por 30 días.
+    un token firmado de dispositivo autorizado por 365 días (1 año).
     """
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
@@ -204,7 +204,7 @@ class ManagerGateVerifyView(APIView):
                     'gate_required': False,
                     'device_token': token,
                     'expires_at': expires_at,
-                    'ttl_days': int(getattr(settings, 'MANAGER_DEVICE_TTL_DAYS', 30)),
+                    'ttl_days': int(getattr(settings, 'MANAGER_DEVICE_TTL_DAYS', 365)),
                 },
                 status=status.HTTP_200_OK,
             )
@@ -233,7 +233,7 @@ class ManagerGateVerifyView(APIView):
 
         rate_limit_clear('gate_ip', ip)
         remember = bool(request.data.get('remember', True))
-        ttl_days = int(getattr(settings, 'MANAGER_DEVICE_TTL_DAYS', 30)) if remember else 1
+        ttl_days = int(getattr(settings, 'MANAGER_DEVICE_TTL_DAYS', 365)) if remember else 1
         token, expires_at = sign_manager_device_token(ttl_days=ttl_days)
         return Response(
             {
