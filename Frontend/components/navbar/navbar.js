@@ -214,7 +214,7 @@ const Navbar = {
           <nav class="desktop-nav">
             <ul class="nav-links">
               <li><a href="${rootPrefix}index.html" class="nav-link ${activePath === 'inicio' ? 'active' : ''}">Inicio</a></li>
-              <li class="nav-item-promo" id="navItemPromo"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
+              <li class="nav-item-promo" id="navItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="nav-link nav-link-promo ${activePath === 'promociones' ? 'active' : ''}"><span>Promociones &amp; Combos</span> <span class="promo-bolt">⚡</span></a></li>
               <li><a href="${catalogUrl}" class="nav-link ${activePath === 'catalogo' ? 'active' : ''}">Catálogo</a></li>
               <li><a href="${rootPrefix}categorias.html" class="nav-link ${activePath === 'categorias' ? 'active' : ''}">Categorías</a></li>
               <li><a href="${tiktokUrl}" class="nav-link ${activePath === 'tiktok' ? 'active' : ''}">Vídeo Catálogo</a></li>
@@ -353,7 +353,7 @@ const Navbar = {
           <ul class="mobile-nav-links">
             <li><a href="${rootPrefix}index.html" class="mobile-nav-link ${activePath === 'inicio' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-cyan">home</span> Inicio</a></li>
             <li><a href="javascript:void(0)" class="mobile-nav-link" onclick="closeMobileOverlays(); Navbar.openCart();"><span class="material-symbols-outlined text-electric-blue">shopping_cart</span> <span style="flex:1;">Lista de Cotización</span> <span class="cart-count-pill mobile-drawer-cart-pill" id="mobileDrawerCartPill">0</span></a></li>
-            <li class="mobile-nav-item-promo" id="mobileNavItemPromo"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li>
+            <li class="mobile-nav-item-promo" id="mobileNavItemPromo" style="display: ${promoDisplay};"><a href="${rootPrefix}promociones.html" class="mobile-nav-link ${activePath === 'promociones' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined text-neon-magenta">local_fire_department</span> Promociones &amp; Combos ⚡</a></li>
             <li><a href="${catalogUrl}" class="mobile-nav-link ${activePath === 'catalogo' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">format_list_bulleted</span> Catálogo Técnico</a></li>
             <li><a href="${rootPrefix}categorias.html" class="mobile-nav-link ${activePath === 'categorias' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">grid_view</span> Categorías</a></li>
             <li><a href="${tiktokUrl}" class="mobile-nav-link ${activePath === 'tiktok' ? 'active' : ''}" onclick="closeMobileOverlays()"><span class="material-symbols-outlined">smart_display</span> Vídeo Catálogo</a></li>
@@ -1178,7 +1178,7 @@ const Navbar = {
       else if (window.ProductApi && typeof window.ProductApi.getCombos === 'function') {
         combos = await window.ProductApi.getCombos();
       }
-      // 3. Si Api está disponible (consultar combos y promociones con descuento)
+      // 3. Si Api está disponible (consultar combos y promociones con descuento activos)
       else if (window.Api && typeof window.Api.get === 'function') {
         const [combosRes, discountsRes] = await Promise.allSettled([
           window.Api.get('/promotions/combos/'),
@@ -1187,11 +1187,12 @@ const Navbar = {
         const extractList = (res) => {
           if (res.status !== 'fulfilled') return [];
           const val = res.value;
-          return window.Api.extractResults ? window.Api.extractResults(val) : (val?.results || val?.data || (Array.isArray(val) ? val : []));
+          const items = window.Api.extractResults ? window.Api.extractResults(val) : (val?.results || val?.data || (Array.isArray(val) ? val : []));
+          return items.filter(item => item && item.is_active !== false);
         };
         combos = [...extractList(combosRes), ...extractList(discountsRes)];
       }
-      // 4. Fetch directo al endpoint del backend Django (combos y promociones con descuento)
+      // 4. Fetch directo al endpoint del backend Django (solo combos y promociones vigentes)
       else {
         const apiBase = (window.CONFIG?.API_BASE_URL || 'https://api.comercializadoraelvecino.com/api').replace(/\/+$/, '');
         const [combosRes, discountsRes] = await Promise.allSettled([
@@ -1201,31 +1202,36 @@ const Navbar = {
         const extractRaw = (res) => {
           if (res.status !== 'fulfilled') return [];
           const d = res.value;
-          return d?.results || (Array.isArray(d) ? d : []);
+          const items = d?.results || (Array.isArray(d) ? d : []);
+          return items.filter(item => item && item.is_active !== false);
         };
         combos = [...extractRaw(combosRes), ...extractRaw(discountsRes)];
       }
 
-      const hasAvailableCombos = Array.isArray(combos) && combos.length > 0;
+      const activeCombos = Array.isArray(combos)
+        ? combos.filter(item => item && item.is_active !== false)
+        : [];
+      const hasAvailableCombos = activeCombos.length > 0;
 
       // Actualizar estado en memoria y almacenamiento para navegación instantánea
       if (hasAvailableCombos) {
-        window.backendCombos = combos;
+        window.backendCombos = activeCombos;
         try { sessionStorage.setItem('el_vecino_has_promotions', 'true'); } catch (e) {}
       } else {
         window.backendCombos = [];
         try { sessionStorage.setItem('el_vecino_has_promotions', 'false'); } catch (e) {}
       }
 
-      // Mantener siempre visible la pestaña de Promociones & Combos (desktop y móvil)
-      if (desktopItem) desktopItem.style.display = '';
-      if (mobileItem) mobileItem.style.display = '';
+      // Mostrar u ocultar dinámicamente 'Promociones & Combos' según disponibilidad real
+      const displayVal = hasAvailableCombos ? '' : 'none';
+      if (desktopItem) desktopItem.style.display = displayVal;
+      if (mobileItem) mobileItem.style.display = displayVal;
 
       return hasAvailableCombos;
     } catch (err) {
       console.warn('[Navbar] No se pudo verificar la disponibilidad de promociones:', err.message);
-      if (desktopItem) desktopItem.style.display = '';
-      if (mobileItem) mobileItem.style.display = '';
+      if (desktopItem) desktopItem.style.display = 'none';
+      if (mobileItem) mobileItem.style.display = 'none';
       return false;
     }
   },

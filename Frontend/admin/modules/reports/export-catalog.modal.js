@@ -111,7 +111,7 @@ export const ExportCatalogModal = {
 
                 <div>
                   <label class="block text-xs font-medium text-gray-600 mb-1">
-                    Rango de precio mayoreo
+                    Rango de precio
                   </label>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input

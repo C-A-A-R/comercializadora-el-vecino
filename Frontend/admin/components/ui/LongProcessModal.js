@@ -68,6 +68,7 @@ export class LongProcessModal {
               <div class="min-w-0 flex-1">
                 <div class="flex items-center justify-between gap-2">
                   <h3 class="font-display text-lg font-bold text-deep-obsidian leading-tight truncate">${LongProcessModal._escapeHtml(title)}</h3>
+                  <span id="${dialogId}-timer" class="text-[11px] font-mono font-semibold tabular-nums px-2 py-0.5 rounded-md bg-slate-surface border border-slate-border text-gray-600 flex-shrink-0">00:00</span>
                 </div>
                 <p id="${dialogId}-subtitle" class="text-xs text-gray-500 mt-1">${LongProcessModal._escapeHtml(subtitle)}</p>
                 ${estimatedHint ? `<p class="text-[11px] font-medium text-electric-blue mt-1">${LongProcessModal._escapeHtml(estimatedHint)}</p>` : ''}

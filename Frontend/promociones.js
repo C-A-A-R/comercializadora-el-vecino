@@ -334,7 +334,7 @@ window.openPromoModal = function(promoId) {
   const items = Array.isArray(promo.items) ? promo.items : [];
   promo.title = safeOfferText(promo.title, safeOfferText(promo.name, isCombo ? 'Combo Promocional' : 'Promoción Especial'));
   promo.description = safeOfferText(promo.description, safeOfferText(promo.tagline));
-  promo.badge = safeOfferText(promo.badge, isCombo ? 'COMBO MAYORISTA' : 'REBAJA FLASH');
+  promo.badge = safeOfferText(promo.badge, isCombo ? 'COMBO ESPECIAL' : 'REBAJA FLASH');
   promo.productName = safeOfferText(promo.productName, safeOfferText(promo.product?.name, safeOfferText(promo.name, 'Producto en promoción')));
   promo.image = safeOfferText(promo.image, safeOfferText(promo.image_url, safeOfferText(promo.product?.image)));
   const includedItemsText = items.map(i => safeOfferText(i.name, 'Producto incluido')).join(", ");
@@ -368,7 +368,7 @@ window.openPromoModal = function(promoId) {
         </div>
         <div>
           <div class="flex items-center gap-xs">
-            <span class="badge badge-${promo.badgeColor || (isCombo ? 'neon-magenta' : 'neon-cyan')}">${promo.badge || (isCombo ? 'COMBO MAYORISTA' : 'REBAJA FLASH')}</span>
+            <span class="badge badge-${promo.badgeColor || (isCombo ? 'neon-magenta' : 'neon-cyan')}">${promo.badge || (isCombo ? 'COMBO ESPECIAL' : 'REBAJA FLASH')}</span>
             <span class="badge badge-dark">ID: ${promo.sku || promo.id}</span>
           </div>
           <h2 class="section-title" style="margin-top: var(--space-xs); font-size: var(--font-size-2xl);">${promo.title}</h2>

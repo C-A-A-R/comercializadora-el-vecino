@@ -115,7 +115,7 @@ const ProductModal = {
               ${product.name}
             </h2>
             <p class="text-sm text-on-surface-variant mt-2 leading-relaxed">
-              ${product.description || 'Equipo técnico sellado de fábrica con respaldo legal y garantía comercial.'}
+              ${product.description || 'Producto disponible en Comercializadora EL VECINO. Consulta disponibilidad y detalles por WhatsApp.'}
             </p>
 
             <ul class="product-modal-specs-list">

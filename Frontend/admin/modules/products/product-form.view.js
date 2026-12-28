@@ -232,7 +232,7 @@ export const ProductFormView = {
             <div id="features-container" class="space-y-2">
               ${initialFeaturesHtml}
             </div>
-            <p class="text-xs text-gray-400 mt-2">Agregue características específicas como: Color, Garantía, Eficiencia energética, etc.</p>
+            <p class="text-xs text-gray-400 mt-2">Agregue características específicas como: Color, Material, Capacidad, Eficiencia energética, etc.</p>
           </div>
 
           <!-- Toggle Activo -->

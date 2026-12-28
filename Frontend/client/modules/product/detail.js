@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (badgeEl) badgeEl.textContent = p.badge || (p.is_feature_product ? 'LÍNEA DESTACADA' : 'EQUIPO DE BODEGA');
 
     const catEl = document.getElementById('detailCategory');
-    if (catEl) catEl.textContent = p.categoryName || p.category || 'Garantía Directa';
+    if (catEl) catEl.textContent = p.categoryName || p.category || 'Catálogo Oficial';
 
     // Title
     const titleEl = document.getElementById('detailTitle');
@@ -269,9 +269,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       };
     }
 
-    // Warranty
+    // Nota de atención directa
     const warrantyEl = document.getElementById('detailWarranty');
-    if (warrantyEl) warrantyEl.textContent = p.warranty || 'Respaldo Certificado: Factura oficial con garantía legal de bodega';
+    if (warrantyEl) warrantyEl.textContent = 'Atención directa y asesoría personalizada por WhatsApp';
 
     // Características Principales (Side grid next to photo)
     const mainFeatures = [];
@@ -366,8 +366,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
       }
 
-      tableRows.push({ label: 'Respaldo y Garantía', value: p.warranty || 'Garantía Oficial Directa con Factura Legal' });
-      tableRows.push({ label: 'Inspección de Lote', value: 'Revisión técnica de precintos y seriales en bodega' });
+      tableRows.push({ label: 'Inspección de Producto', value: 'Revisión previa antes de la entrega o despacho' });
       tableRows.push({ label: 'Modalidad de Entrega', value: 'Despacho directo y embalaje de seguridad' });
 
       specsTable.innerHTML = `

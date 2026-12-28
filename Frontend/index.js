@@ -180,7 +180,7 @@ function createPromotionHeroCardHTML(combo) {
           <div class="combo-badge-row">
             <span class="badge badge-${badgeClass}">
               <span class="material-symbols-outlined">${iconName}</span>
-              <span>${combo.badge || (isCombo ? 'COMBO MAYORISTA' : 'REBAJA FLASH')}</span>
+              <span>${combo.badge || (isCombo ? 'COMBO ESPECIAL' : 'REBAJA FLASH')}</span>
             </span>
           </div>
           <h3 class="combo-title" onclick="window.location.href='${detailUrl}'" style="cursor: pointer;" title="Ver detalle de la promoción">${combo.title}</h3>
@@ -239,7 +239,7 @@ function createPromotionHeroCardHTML(combo) {
             </div>
           `}
           <div class="combo-img-badge-overlay">
-            <span class="badge badge-${badgeClass}">Lote Sellado Mayorista</span>
+            <span class="badge badge-${badgeClass}">Edición Especial</span>
           </div>
         </div>
       </div>

@@ -49,7 +49,7 @@ const OrderService = {
       message += `\n📝 *Nota / Requerimiento Especial:*\n"${customerNote.trim()}"\n`;
     }
 
-    message += `\nQuedo atento a confirmación de stock, factura legal y tiempo de entrega. ¡Gracias!`;
+    message += `\nQuedo atento a confirmación de disponibilidad y tiempo de entrega. ¡Gracias!`;
 
     const encoded = encodeURIComponent(message);
     return `https://wa.me/${this.phone}?text=${encoded}`;
@@ -65,7 +65,7 @@ const OrderService = {
     if (product.price) message += `• *Precio Ref.:* ${this.formatCurrency(product.price)}\n`;
     message += `• *Cantidad:* ${quantity} unidad(es)\n`;
     if (customNote) message += `• *Consulta:* ${customNote}\n`;
-    message += `\n¿Tienen entrega inmediata y garantía oficial?`;
+    message += `\n¿Tienen disponibilidad para entrega inmediata?`;
 
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
   },

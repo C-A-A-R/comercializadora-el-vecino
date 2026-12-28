@@ -317,7 +317,7 @@ function createPromotionHeroCardHTML(combo) {
         <div class="combo-img-box">
           <img class="combo-img" src="${combo.image}" alt="${combo.title}" loading="lazy">
           <div class="combo-img-badge-overlay">
-            <span class="badge badge-neon-magenta">Lote Sellado Mayorista</span>
+            <span class="badge badge-neon-magenta">Edición Especial</span>
           </div>
         </div>
       </div>

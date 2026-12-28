@@ -1,5 +1,5 @@
 /**
- * categorias.js - Explorador de Categorías & Líneas Mayoristas
+ * categorias.js - Explorador de Categorías y Líneas de Producto
  * Conexión exclusiva al backend Django REST Framework a través de ProductApi.
  */
 
@@ -125,7 +125,7 @@ function renderCategoriesGrid(container, categories) {
             <h3 class="category-title">${cat.name}</h3>
           </div>
           <p class="text-muted" style="font-size: var(--font-size-sm); margin-bottom: var(--space-lg); flex: 1; line-height: 1.5;">
-            ${cat.description || 'Equipamiento mayorista certificado con garantía oficial directa y entrega en bodega.'}
+            ${cat.description || 'Equipamiento y productos seleccionados con disponibilidad directa en tienda y bodega.'}
           </p>
           <a href="${targetUrl}" class="btn btn-outline btn-full justify-between" aria-label="Ver fichas de ${cat.name}">
             <span>Ver Productos Relacionados</span>
